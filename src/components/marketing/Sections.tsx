@@ -3,6 +3,7 @@ import {
   Ban, CheckCircle2, ExternalLink, FileSpreadsheet, FileText, ImagePlus, Megaphone, MessageSquareMore, Pencil, Plus, RotateCcw, Send, Trash2, Upload,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { safeHref } from '../../lib/safeUrl';
 import { notify } from '../../lib/toast';
 import { ACCEPT_ATTR, openFile, uploadAndAttach } from '../../lib/sigma';
 import { Badge, Button, Card, EmptyState, Notice, PillTabs, cx } from '../../ui';
@@ -114,7 +115,7 @@ export function PostsSection({ clientId, data, mode, reload }: { clientId: strin
                   {p.client_note && <p className={cx('text-[12.5px] rounded-xl px-3 py-2', p.status === 'changes_requested' ? 'bg-rose-50 text-rose-800' : 'bg-ink-50 text-ink-700')}><b>Client:</b> {p.client_note}</p>}
                   {p.status === 'posted' && (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-ink-600">
-                      {p.live_url && <a href={p.live_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 font-semibold hover:underline"><ExternalLink className="w-3.5 h-3.5" />View live post</a>}
+                      {safeHref(p.live_url) && <a href={safeHref(p.live_url)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-brand-700 font-semibold hover:underline"><ExternalLink className="w-3.5 h-3.5" />View live post</a>}
                       {p.reach != null && <span>Reach <b className="tnum">{num(p.reach)}</b></span>}
                       {p.likes != null && <span>Likes <b className="tnum">{num(p.likes)}</b></span>}
                       {p.comments != null && <span>Comments <b className="tnum">{num(p.comments)}</b></span>}
