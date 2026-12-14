@@ -9,6 +9,7 @@ import type { Employee } from '../../types/attendance';
 import { errText, inr, loadMarketing, mkApi, moneySummary, useMarketers, type MkClient, type MkData, type MkMoney, type MkResult } from '../../lib/marketing';
 import { MarketingDashboard } from './Dashboard';
 import { AdsSection, MoneySection, PostsSection, ReportsSection, type Mode, type People } from './Sections';
+import { useUrlState } from '../../lib/urlState';
 
 const db = () => supabase as any;
 type Tab = 'overview' | 'posts' | 'ads' | 'reports' | 'money' | 'settings';
@@ -130,7 +131,7 @@ function ClientWorkspace({ clientId, name, mode, employees, team, myEmployeeId, 
     nameOf: (id) => (id ? employees.find((e) => e.id === id)?.name ?? (id === myEmployeeId ? 'Me' : 'Team member') : '—'),
   }), [employees, marketerDesignations, myEmployeeId]);
   const [data, setData] = useState<MkData | null>(null);
-  const [tab, setTab] = useState<Tab>('overview');
+  const [tab, setTab] = useUrlState<Tab>('view', 'overview');
   const [error, setError] = useState('');
   const load = useCallback(async () => {
     try { setData(await loadMarketing(clientId)); setError(''); } catch (e) { setError(errText(e, 'Unable to load this client.')); }

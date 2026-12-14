@@ -27,6 +27,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { safeHref } from '../../lib/safeUrl';
+import { useFormGuard } from '../../lib/formGuard';
 
 export const cx = (...a: (string | false | undefined | null)[]) => a.filter(Boolean).join(' ');
 
@@ -844,24 +845,22 @@ export function Dialog({
   footer: ReactNode;
   tone?: 'danger';
 }) {
+  const { ref, guard } = useFormGuard<HTMLDivElement>(open);
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && guard(onClose);
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [open, onClose]);
+  }, [open, onClose, guard]);
 
   if (!open) return null;
   return createPortal(
-    <div
-      className="ira-modal-overlay !z-[95] !items-end sm:!items-center !p-0 sm:!p-6"
-      onClick={onClose}
-    >
+    <div className="ira-modal-overlay !z-[95] !items-end sm:!items-center !p-0 sm:!p-6">
       <div
+        ref={ref}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        onClick={e => e.stopPropagation()}
         className="ira-modal w-full sm:max-w-md !rounded-b-none sm:!rounded-[28px]"
       >
         <div className="p-6 sm:p-7">
@@ -903,24 +902,22 @@ export function SidePanel({
   /** Large work area (e.g. a scope-of-work table) instead of the standard 600px panel. */
   wide?: boolean;
 }) {
+  const { ref, guard } = useFormGuard<HTMLElement>(open);
   useEffect(() => {
     if (!open) return;
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && guard(onClose);
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [open, onClose]);
+  }, [open, onClose, guard]);
 
   if (!open) return null;
   return createPortal(
-    <div
-      className="ira-modal-overlay !z-[95] !items-end sm:!items-center !p-0 sm:!p-6"
-      onClick={onClose}
-    >
+    <div className="ira-modal-overlay !z-[95] !items-end sm:!items-center !p-0 sm:!p-6">
       <aside
+        ref={ref}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        onClick={e => e.stopPropagation()}
         className={cx('ira-modal w-full max-h-[92dvh] !p-0 !rounded-b-none sm:!rounded-[28px] bg-surface flex flex-col overflow-hidden transition-[max-width] duration-200',
           wide ? 'sm:max-w-[min(1180px,96vw)] sm:max-h-[94vh]' : 'sm:max-w-[600px] sm:max-h-[86vh]')}
       >
@@ -930,7 +927,8 @@ export function SidePanel({
             {sub && <p className="text-[13px] text-ink-500 mt-1 truncate">{sub}</p>}
           </div>
           <button
-            onClick={onClose}
+            type="button"
+            onClick={() => guard(onClose)}
             aria-label="Close panel"
             className="icon-btn icon-btn-surface"
           >

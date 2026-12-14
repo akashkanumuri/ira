@@ -9,6 +9,7 @@ import {
   type Catalogue, type Quote, type Service, type ServiceRequest,
 } from '../../lib/services';
 import { ActivityList, QuoteView, RequestFiles } from './shared';
+import { useUrlState } from '../../lib/urlState';
 
 /** Client portal: browse the service menu, request services, review and accept quotations. */
 export function ClientServices({ onOpenPayments }: { onOpenPayments?: () => void }) {
@@ -16,7 +17,7 @@ export function ClientServices({ onOpenPayments }: { onOpenPayments?: () => void
   const [rows, setRows] = useState<ServiceRequest[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
-  const [view, setView] = useState<'browse' | 'requests'>('browse');
+  const [view, setView] = useUrlState<'browse' | 'requests'>('view', 'browse', ['browse', 'requests']);
   const [openId, setOpenId] = useState<string | null>(() => {
     try { return new URLSearchParams(window.location.search).get('request'); } catch { return null; }
   });

@@ -5,6 +5,7 @@ import { log } from '../../lib/log';
 import { DELIVERY_STAGES, deliveryStageIndex } from '../../lib/deliveryStages';
 import { DeliverablePage } from '../delivery/DeliverablePage';
 import type { AssignTarget } from '../tasks/TaskAssignForm';
+import { useUrlState } from '../../lib/urlState';
 
 const db = () => supabase as any;
 
@@ -63,7 +64,7 @@ export function DeliveryBoard({ employees, myEmployeeId }: { employees: AssignTa
   const [holders, setHolders] = useState<Record<string, string[]>>({});
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<FilterId | null>(null);
-  const [view, setView] = useState<ViewId>('pipeline');
+  const [view, setView] = useUrlState<ViewId>('view', 'pipeline');
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
 

@@ -13,13 +13,14 @@ import { GrowthTimeline } from './GrowthTimeline';
 import { ReviewScorecard, TeamReviewMetrics } from './ReviewMetrics';
 import { PunctualityCard, TeamPunctuality } from './Punctuality';
 import { useLiveRefresh } from '../../lib/live';
+import { useUrlState } from '../../lib/urlState';
 
 type Data = { cycles: Cycle[]; reviews: Review[]; kras: Kra[] };
 
 export function PerformancePage({ user, employees = [] }: { user: AuthUser; employees?: Employee[] }) {
   const me = user.employeeDbId ?? '';
   const reports = useMemo(() => employees.filter((e) => e.managerId === me && e.status === 'active'), [employees, me]);
-  const [tab, setTab] = useState<'mine' | 'bonus' | 'punctuality' | 'team' | 'growth'>('mine');
+  const [tab, setTab] = useUrlState<'mine' | 'bonus' | 'punctuality' | 'team' | 'growth'>('view', 'mine', ['mine', 'bonus', 'punctuality', 'team', 'growth']);
   const [data, setData] = useState<Data>({ cycles: [], reviews: [], kras: [] });
   const [state, setState] = useState<'loading' | 'ready' | 'unavailable' | 'error'>('loading');
   const [error, setError] = useState('');

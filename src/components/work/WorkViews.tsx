@@ -10,6 +10,7 @@ import {
 } from '../../lib/work';
 import { useWork } from './WorkTracker';
 import { useLiveRefresh } from '../../lib/live';
+import { useUrlState } from '../../lib/urlState';
 
 const today = () => getKolkataDateString();
 const pctText = (v?: number | null) => (v == null ? '—' : `${Math.round(Number(v))}%`);
@@ -428,7 +429,7 @@ function PersonTime({ id, name, onBack }: { id: string; name: string; onBack: ()
 }
 
 export function TeamTimePage({ admin = false }: { admin?: boolean }) {
-  const [tab, setTab] = useState<'live' | 'month' | 'settings'>('live');
+  const [tab, setTab] = useUrlState<'live' | 'month' | 'settings'>('view', 'live', ['live', 'month', 'settings']);
   const [month, setMonth] = useState(monthStart(today()));
   const [person, setPerson] = useState<{ id: string; name: string } | null>(null);
   const open = (id: string, name: string) => setPerson({ id, name });

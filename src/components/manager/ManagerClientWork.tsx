@@ -50,6 +50,7 @@ import {
   type ModificationRow,
 } from '../../lib/sigma';
 import { useLiveRefresh } from '../../lib/live';
+import { useUrlState } from '../../lib/urlState';
 
 interface Props {
   user: AuthUser;
@@ -71,7 +72,7 @@ function ClientWorkInternal({ user, employees }: Props) {
     const q = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
     return { project: q.get('project') ?? '', view: q.get('view') ?? '' };
   }, []);
-  const [tab, setTab] = useState(deepLink.project ? 'managed' : 'mine');
+  const [tab, setTab] = useUrlState<string>('section', deepLink.project ? 'managed' : 'mine');
   const [projectId, setProjectId] = useState(deepLink.project);
   const [error, setError] = useState<string | null>(null);
 

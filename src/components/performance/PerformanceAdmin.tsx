@@ -13,9 +13,10 @@ import { Modal } from '../../ui/Modal';
 import { confirmDialog } from '../../ui/confirm';
 import { GrowthTimeline, MilestoneDialog } from './GrowthTimeline';
 import { useLiveRefresh } from '../../lib/live';
+import { useUrlState } from '../../lib/urlState';
 
 export function PerformanceAdmin({ employees = [], designations = [] }: { employees?: Employee[]; designations?: Designation[] }) {
-  const [tab, setTab] = useState<'cycles' | 'quality' | 'punctuality' | 'promotions' | 'growth' | 'bonus'>('cycles');
+  const [tab, setTab] = useUrlState<'cycles' | 'quality' | 'punctuality' | 'promotions' | 'growth' | 'bonus'>('view', 'cycles', ['cycles', 'quality', 'punctuality', 'promotions', 'growth', 'bonus']);
   const [available, setAvailable] = useState<boolean | null>(null);
   useEffect(() => { void perfApi.available().then(setAvailable); }, []);
   const active = useMemo(() => employees.filter((e) => e.status === 'active'), [employees]);

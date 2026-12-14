@@ -7,6 +7,7 @@ import { dateLabel } from '../../lib/v2';
 import { Avatar, Badge, Button, Card, EmptyState, Notice, Page, PageHeader, PillTabs, SearchInput, Skeleton, StatusBadge } from '../../ui';
 import { Modal } from '../../ui/Modal';
 import { useLiveRefresh } from '../../lib/live';
+import { useUrlState } from '../../lib/urlState';
 
 /** Reporting managers review their team's leave here. */
 export function TeamApprovals({ onRefresh }: { onRefresh?: () => Promise<void> }) {
@@ -14,7 +15,7 @@ export function TeamApprovals({ onRefresh }: { onRefresh?: () => Promise<void> }
   const [rows, setRows] = useState<TeamLeaveRequest[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'waiting' | 'recent'>('waiting');
+  const [tab, setTab] = useUrlState<'waiting' | 'recent'>('view', 'waiting', ['waiting', 'recent']);
   const [q, setQ] = useState('');
   const [deciding, setDeciding] = useState<{ row: TeamLeaveRequest; decision: 'approved' | 'rejected' } | null>(null);
   const [note, setNote] = useState('');

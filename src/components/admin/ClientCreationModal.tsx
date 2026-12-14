@@ -18,6 +18,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { invokeClientAdmin } from '../../lib/v2';
+import { useFormGuard } from '../../lib/formGuard';
 
 interface Props {
   employees: Employee[];
@@ -36,6 +37,7 @@ export const ClientCreationModal: React.FC<Props> = ({ employees, onClose, onCre
   const [projectDescription, setProjectDescription] = useState('');
 
   const [busy, setBusy] = useState(false);
+  const { ref: guardRef, guard } = useFormGuard<HTMLDivElement>(true);
   const [error, setError] = useState<string | null>(null);
   const [createdInfo, setCreatedInfo] = useState<{
     clientId?: string;
@@ -123,14 +125,11 @@ export const ClientCreationModal: React.FC<Props> = ({ employees, onClose, onCre
   const modalContent = (
     <div
       className="fixed inset-0 z-[100] flex items-center justify-center p-4 sm:p-6 md:p-8 bg-slate-950/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-fade-in"
-      onClick={e => {
-        if (e.target === e.currentTarget && !busy) onClose();
-      }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="client-modal-title"
     >
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full md:w-[960px] max-w-[calc(100vw-32px)] sm:max-w-[calc(100vw-48px)] md:max-w-[960px] max-h-[calc(100dvh-32px)] sm:max-h-[calc(100dvh-48px)] flex flex-col overflow-hidden my-auto">
+      <div ref={guardRef} className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full md:w-[960px] max-w-[calc(100vw-32px)] sm:max-w-[calc(100vw-48px)] md:max-w-[960px] max-h-[calc(100dvh-32px)] sm:max-h-[calc(100dvh-48px)] flex flex-col overflow-hidden my-auto">
         {/* Modal Header */}
         <div className="px-6 sm:px-8 py-5 sm:py-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
           <div className="flex items-center gap-3.5 sm:gap-4">
@@ -148,7 +147,7 @@ export const ClientCreationModal: React.FC<Props> = ({ employees, onClose, onCre
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => guard(onClose)}
             className="w-10 h-10 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
             aria-label="Close modal"
           >

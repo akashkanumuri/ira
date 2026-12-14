@@ -13,6 +13,7 @@ import {
   type Catalogue, type PaymentTerm, type Quote, type RequestStatus, type Service, type ServiceRequest,
 } from '../../lib/services';
 import { ActivityList, QuoteView, RequestFiles } from './shared';
+import { useUrlState } from '../../lib/urlState';
 
 const db = () => supabase as any;
 const num = (v: unknown) => Number(v ?? 0);
@@ -26,7 +27,7 @@ interface Ctx {
 
 /** Admin: service requests inbox, quotation builder, start-work conversion and the service catalogue. */
 export function AdminServices({ employees, onSelectTab }: { employees: Employee[]; onSelectTab?: (tab: string) => void }) {
-  const [tab, setTab] = useState<'requests' | 'catalogue'>('requests');
+  const [tab, setTab] = useUrlState<'requests' | 'catalogue'>('view', 'requests', ['requests', 'catalogue']);
   const [ctx, setCtx] = useState<Ctx | null>(null);
   const [rows, setRows] = useState<ServiceRequest[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');

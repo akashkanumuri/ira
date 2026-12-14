@@ -53,6 +53,7 @@ import { AWAITING_CLIENT_CONTRACT, errorMessage, loadProjectWorkspace, rpc, type
 import { ALLOWED_PAGES, ClientGate, isGated, type ClientPortalState } from './ClientGate';
 import { useLiveRefresh } from '../../lib/live';
 import { PrivacyCard } from '../common/PrivacyCard';
+import { useUrlState } from '../../lib/urlState';
 
 export type ClientNavPage = ClientPage;
 
@@ -112,7 +113,7 @@ const ClientPortalInternal: React.FC<Props> = ({ user, onLogout }) => {
   const { changePassword } = useAuth();
 
   // A link from a push notification (/client/deliverables?deliverable=…) opens on that page.
-  const [page, setPage] = useState<ClientNavPage>(() => { try { return ACTION_PAGES[window.location.pathname] ?? 'dashboard'; } catch { return 'dashboard'; } });
+  const [page, setPage] = useUrlState<ClientNavPage>('page', (() => { try { return ACTION_PAGES[window.location.pathname] ?? 'dashboard'; } catch { return 'dashboard' as ClientNavPage; } })());
 
   // Old links to the Progress Tracker open the merged Deliverables page.
   useEffect(() => { if (page === 'progress') setPage('deliverables'); }, [page]);

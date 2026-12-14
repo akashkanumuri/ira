@@ -11,6 +11,7 @@ import { Modal } from '../../ui/Modal';
 import { PaymentDetailsCard } from '../admin/BillingExtras';
 import { FinancePage } from '../admin/FinancePage';
 import { GST_STATES, inrFmt, openForInstallment, openInvoice, openNote, openReceipt, stateName } from './documents';
+import { useUrlState } from '../../lib/urlState';
 
 /**
  * Accounts: GST invoices (from payment milestones), receipts, client credit, credit / debit notes, ageing, month-end export.
@@ -87,7 +88,7 @@ export function AccountsPage({ user, onSelectTab }: { user: any; onSelectTab: (t
   const isAdmin = user.role === 'admin';
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
-  const [tab, setTab] = useState('overview');
+  const [tab, setTab] = useUrlState<string>('view', 'overview');
   const reload = useCallback(async () => {
     try { setData(await loadAll()); setError(''); } catch (e) { setError(errText(e, 'Could not load accounts.')); setData((d) => d ?? null); }
   }, []);

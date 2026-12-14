@@ -5,6 +5,7 @@ import { SUPPORT_CATEGORY, SUPPORT_STATUS, supportApi, type SupportRequest } fro
 import { Badge, Card, EmptyState, Notice, Page, PageHeader, PillTabs, SearchInput, Skeleton, cx } from '../../ui';
 import { SupportConversation } from './SupportConversation';
 import { useLiveRefresh } from '../../lib/live';
+import { useUrlState } from '../../lib/urlState';
 
 const ago = (iso: string) => {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
@@ -19,7 +20,7 @@ export function SupportInbox({ employees = [] }: { employees?: Employee[]; canAs
   const [rows, setRows] = useState<SupportRequest[]>([]);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [error, setError] = useState('');
-  const [tab, setTab] = useState<'active' | 'resolved' | 'all'>('active');
+  const [tab, setTab] = useUrlState<'active' | 'resolved' | 'all'>('view', 'active', ['active', 'resolved', 'all']);
   const [search, setSearch] = useState('');
   const [openId, setOpenId] = useState<string | null>(() => (typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('request') : null));
 

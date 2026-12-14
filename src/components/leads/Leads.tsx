@@ -10,6 +10,7 @@ import type { Employee } from '../../types/attendance';
 import { Badge, Card, CardHeader, EmptyState, Notice, PillTabs, SearchInput, Skeleton, Stat, cx, type Tone } from '../../ui';
 import { Modal } from '../../ui/Modal';
 import { ClientCreationModal } from '../admin/ClientCreationModal';
+import { useUrlState } from '../../lib/urlState';
 
 /**
  * Leads & Sales.
@@ -134,7 +135,7 @@ export function LeadsPage({ user, employees, onSelectTab }: { user: any; employe
   const [leads, setLeads] = useState<Lead[] | null>(null);
   const [team, setTeam] = useState<TeamMember[]>([]);
   const [openVisit, setOpenVisit] = useState<Activity | null>(null);
-  const [view, setView] = useState<string>('queue');
+  const [view, setView] = useUrlState<string>('view', 'queue');
   const [search, setSearch] = useState('');
   const [stageFilter, setStageFilter] = useState<string>('open');
   const [ownerFilter, setOwnerFilter] = useState<string>('all');

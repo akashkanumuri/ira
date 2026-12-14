@@ -61,6 +61,7 @@ import {
   ToastProvider,
   cx,
 } from '../client/ClientUI';
+import { useUrlState, writeUrlParam } from '../../lib/urlState';
 
 interface Props {
   employees: Employee[];
@@ -84,7 +85,7 @@ const AdminClientCenterInternal: React.FC<Props> = ({ employees }) => {
     const q = new URLSearchParams(window.location.search);
     return { project: q.get('project') ?? '', view: q.get('view') ?? '', client: q.get('client') ?? '' };
   }, []);
-  const [activeTab, setActiveTab] = useState<'directory' | 'projects' | 'workspace'>(deepLink.project ? 'workspace' : 'directory');
+  const [activeTab, setActiveTab] = useUrlState<'directory' | 'projects' | 'workspace'>('section', deepLink.project ? 'workspace' : 'directory', ['directory', 'projects', 'workspace']);
 
   /* =========================================================================
      SHARED STATE
@@ -93,6 +94,8 @@ const AdminClientCenterInternal: React.FC<Props> = ({ employees }) => {
   const [clients, setClients] = useState<any[]>([]);
   const [projects, setProjects] = useState<any[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>(deepLink.project);
+  // keep the open project in the address so a refresh comes back to it
+  useEffect(() => { if (selectedProjectId) writeUrlParam('project', selectedProjectId); }, [selectedProjectId]);
 
   // Modals & Panels
   const [showCreateClientModal, setShowCreateClientModal] = useState(false);

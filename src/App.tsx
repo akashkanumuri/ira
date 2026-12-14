@@ -199,6 +199,7 @@ export default function App() {
 import { TaskAssignForm } from './components/tasks/TaskAssignForm';
 import { DeliveryBoard } from './components/admin/DeliveryBoard';
 import { createAssignedTask } from './lib/taskCreate';
+import { useUrlState } from './lib/urlState';
 
 function LiveClockDisplay() {
   const [time, setTime] = useState(new Date());
@@ -986,7 +987,7 @@ function TasksEmployee({ user, tasks, employees, designations, rules, onRefresh 
   const canAssign = Boolean(user.designationId && (myDesignation?.canAssignTasks ?? (designations as Designation[]).some((d: Designation) => d.id === user.designationId && d.canAssignTasks)));
   const all = (tasks as Task[]).filter((t) => !t.archivedAt && (t.assignedTo === myId || t.assignedBy === myId));
   type View = 'open' | 'overdue' | 'review' | 'own' | 'done' | 'given';
-  const [view, setView] = useState<View>('open');
+  const [view, setView] = useUrlState<View>('view', 'open');
   const [q, setQ] = useState('');
   const [priority, setPriority] = useState('all');
   const mine = all.filter((t) => t.assignedTo === myId);
@@ -2287,7 +2288,7 @@ function ExportsAdmin({ employees, payrollPeriods }: any) {
 }
 
 function SettingsAdmin({ designations, departments, rules, onRefresh }: any) {
-  const [tab, setTab] = useState<'rules' | 'designations' | 'departments' | 'payroll' | 'leave' | 'roles' | 'office' | 'patterns' | 'bonus' | 'offers'>('rules');
+  const [tab, setTab] = useUrlState<'rules' | 'designations' | 'departments' | 'payroll' | 'leave' | 'roles' | 'office' | 'patterns' | 'bonus' | 'offers'>('view', 'rules', ['rules', 'designations', 'departments', 'payroll', 'leave', 'roles', 'office', 'patterns', 'bonus', 'offers']);
   const [name, setName] = useState(''); const [canAssign, setCanAssign] = useState(false);
   const [deptName, setDeptName] = useState('');
   const [payrollDivisor, setPayrollDivisor] = useState<'calendar_days' | 'working_days'>('calendar_days');

@@ -88,6 +88,7 @@ import {
   type ProjectWorkspace,
 } from '../../lib/sigma';
 import { useLiveRefresh } from '../../lib/live';
+import { useUrlState } from '../../lib/urlState';
 
 interface Emp {
   id: string;
@@ -276,7 +277,9 @@ function UploadBox({
 export function ProjectOperations({ projectId, projectName, clientId, employees, mode, initialTab }: Props & { initialTab?: string }) {
   const [ws, setWs] = useState<ProjectWorkspace | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [tab, setTab] = useState(() => (mode !== 'admin' && (initialTab === 'contract' || initialTab === 'billing') ? 'overview' : initialTab || 'overview'));
+  const [urlTab, setTab] = useUrlState<string>('view', initialTab || 'overview');
+  // staff who are not admins never see the contract or billing tabs
+  const tab = mode !== 'admin' && (urlTab === 'contract' || urlTab === 'billing') ? 'overview' : urlTab;
 
   const reload = useCallback(async () => {
     try {

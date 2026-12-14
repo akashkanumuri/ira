@@ -6,6 +6,7 @@ import { dateLabel } from '../../lib/v2';
 import { getKolkataDateString } from '../../lib/workingDays';
 import { Card, EmptyState, Notice, Page, PageHeader, PillTabs, SearchInput, SkeletonPage, Stat, StatusBadge } from '../../ui';
 import { useLiveRefresh } from '../../lib/live';
+import { useUrlState } from '../../lib/urlState';
 
 interface Milestone {
   id: string;
@@ -45,7 +46,7 @@ export function FinancePage({ onSelectTab, embedded = false }: { onSelectTab: (t
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<View>('outstanding');
+  const [view, setView] = useUrlState<View>('fview', 'outstanding');
   const [search, setSearch] = useState('');
   const [onlyToVerify, setOnlyToVerify] = useState(false);
 
