@@ -1,8 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  AlertCircle, ArrowDown, ArrowUp, BookmarkPlus, ChevronDown, ChevronRight, Copy, FolderPlus, Link2, ListChecks,
-  Lock, PackageOpen, Plus, Save, Trash2, X,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight, FolderPlus, LayoutTemplate, Link2, ListChecks, Lock, Ellipsis, Plus, Save, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { Button, Card, CardHead, Field, Input, Select, Textarea, cx, useToast } from '../client/ClientUI';
 import { errorMessage, rpc, type ContractRow, type DeliverableRow, type ScopeRow } from '../../lib/sigma';
@@ -302,12 +299,51 @@ export function ScopeTable({ rows, caption, audience = 'staff' }: { rows: ScopeR
 
 /* ---------------- the editor ---------------- */
 
+/** A small "⋯" menu. */
+function MoreMenu({ label, items }: { label: string; items: { label: string; onClick: () => void; danger?: boolean; disabled?: boolean }[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" aria-label={label} aria-haspopup="menu" aria-expanded={open}
+        className="h-8 w-8 grid place-items-center rounded-lg text-ink-500 hover:bg-ink-100 hover:text-ink-900"
+        onClick={(e) => { e.stopPropagation(); setOpen((o) => !o); }}>
+        <Ellipsis className="w-4 h-4" />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-9 z-20 min-w-[170px] rounded-xl border border-ink-100 bg-surface py-1 shadow-lg">
+          {items.map((it) => (
+            <button key={it.label} type="button" role="menuitem" disabled={it.disabled}
+              className={cx('block w-full text-left px-3.5 py-2 text-[13px] disabled:opacity-40 disabled:cursor-default',
+                it.danger ? 'text-rose-700 hover:bg-rose-50' : 'text-ink-800 hover:bg-ink-50')}
+              onClick={(e) => { e.stopPropagation(); setOpen(false); it.onClick(); }}>
+              {it.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const weeksText = (wf: number | null, wt: number | null) =>
+  wf == null ? null : wt != null && wt !== wf ? `Weeks ${wf}–${wt}` : `Week ${wf}`;
+
 export function ScopeEditor({ rows, onChange }: { rows: EditRow[]; onChange: (rows: EditRow[]) => void }) {
   const toast = useToast();
   const [open, setOpen] = useState<string | null>(null);
   const [folded, setFolded] = useState<Set<string>>(new Set());
   const [templates, setTemplates] = useState<ScopeTemplate[]>([]);
-  const [tplName, setTplName] = useState<string | null>(null);
+  const [picker, setPicker] = useState(false);
+  const [tplName, setTplName] = useState('');
   const [savingTpl, setSavingTpl] = useState(false);
   const [newSection, setNewSection] = useState<string | null>(null);
 
@@ -320,11 +356,15 @@ export function ScopeEditor({ rows, onChange }: { rows: EditRow[]; onChange: (ro
   const weeks = Math.max(0, ...rows.map((r) => num(r.week_to) ?? num(r.week_from) ?? 0));
   const weekMax = Math.max(12, weeks + 4);
   const clientItems = filled.reduce((s, r) => s + lines(r.client_provides).length, 0);
-  const number = new Map(ordered(rows).map((r, i) => [r.key, i + 1]));
+  const flat = ordered(rows);
+  const number = new Map(flat.map((r, i) => [r.key, i + 1]));
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  const openRow = open ? byKey.get(open) ?? null : null;
 
   const set = (key: string, patch: Partial<EditRow>) => onChange(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const remove = (key: string) => {
     const left = rows.filter((r) => r.key !== key).map((r) => ({ ...r, depends_on: r.depends_on.filter((k) => k !== key) }));
+    if (open === key) setOpen(null);
     onChange(left.length ? left : [blank()]);
   };
   const duplicate = (key: string) => {
@@ -332,14 +372,13 @@ export function ScopeEditor({ rows, onChange }: { rows: EditRow[]; onChange: (ro
     const copy = { ...rows[i], id: undefined, key: newKey(), task: `${rows[i].task} (copy)` };
     const n = [...rows]; n.splice(i + 1, 0, copy); onChange(n); setOpen(copy.key);
   };
-  /** Move a row up/down within its section. */
   const move = (key: string, by: -1 | 1) => {
-    const flat = ordered(rows);
-    const i = flat.findIndex((r) => r.key === key);
+    const f = ordered(rows);
+    const i = f.findIndex((r) => r.key === key);
     const j = i + by;
-    if (j < 0 || j >= flat.length || flat[j].section.trim() !== flat[i].section.trim()) return;
-    [flat[i], flat[j]] = [flat[j], flat[i]];
-    onChange(flat);
+    if (j < 0 || j >= f.length || f[j].section.trim() !== f[i].section.trim()) return;
+    [f[i], f[j]] = [f[j], f[i]];
+    onChange(f);
   };
   const moveSection = (gi: number, by: -1 | 1) => {
     const gs = groupRows(rows);
@@ -350,165 +389,200 @@ export function ScopeEditor({ rows, onChange }: { rows: EditRow[]; onChange: (ro
   };
   const renameSection = (from: string, to: string) => onChange(rows.map((r) => (r.section.trim() === from ? { ...r, section: to } : r)));
   const addTo = (section: string) => {
-    const flat = ordered(rows);
-    const lastIdx = flat.map((r) => r.section.trim()).lastIndexOf(section);
+    const f = ordered(rows);
+    if (f.length === 1 && !filledScopeRows(f).length) { onChange([{ ...f[0], section }]); setOpen(f[0].key); return; }
+    const lastIdx = f.map((r) => r.section.trim()).lastIndexOf(section);
     const row = blank(section);
-    // fill an empty single blank row instead of adding a second one
-    if (flat.length === 1 && !filledScopeRows(flat).length) { onChange([{ ...flat[0], section }]); setOpen(flat[0].key); return; }
-    const n = [...flat]; n.splice(lastIdx >= 0 ? lastIdx + 1 : n.length, 0, row); onChange(n); setOpen(row.key);
+    const n = [...f]; n.splice(lastIdx >= 0 ? lastIdx + 1 : n.length, 0, row); onChange(n); setOpen(row.key);
   };
 
-  const loadTemplate = (id: string) => {
-    const t = templates.find((x) => x.id === id);
-    if (!t) return;
-    if (filled.length && !window.confirm(`Replace the current scope (${filled.length} row${filled.length === 1 ? '' : 's'}) with “${t.name}” (${t.rows.length} rows)?`)) return;
-    // keep the ids of existing rows so they are updated, not duplicated
+  const useTemplate = (t: ScopeTemplate) => {
+    if (filled.length && !window.confirm(`Replace the current scope (${filled.length} deliverable${filled.length === 1 ? '' : 's'}) with “${t.name}”?`)) return;
     const fresh = rowsFromTemplate(t);
     const reuse = rows.filter((r) => r.id);
     onChange(fresh.map((r, i) => (reuse[i] ? { ...r, id: reuse[i].id } : r)));
-    setOpen(null); setFolded(new Set());
-    toast(`Loaded “${t.name}”. Adjust anything for this client, then continue.`);
+    setOpen(null); setFolded(new Set()); setPicker(false);
+    toast(`“${t.name}” added. Change anything for this client.`);
   };
 
   async function storeTemplate() {
-    if (!tplName || tplName.trim().length < 2) { toast('Give the template a name.', 'err'); return; }
-    if (!filled.length) { toast('Add some rows first.', 'err'); return; }
+    if (tplName.trim().length < 2) { toast('Give the template a name.', 'err'); return; }
+    if (!filled.length) { toast('Add some deliverables first.', 'err'); return; }
     setSavingTpl(true);
-    try { await saveTemplate(tplName, rows); toast('Template saved. It’s available on every new contract.'); setTplName(null); setTemplates(await loadScopeTemplates()); }
+    try { await saveTemplate(tplName, rows); toast('Template saved.'); setTplName(''); setTemplates(await loadScopeTemplates()); }
     catch (e) { toast(errorMessage(e), 'err'); } finally { setSavingTpl(false); }
   }
 
   return (
-    <div className="space-y-4">
-      {/* toolbar */}
-      <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-ink-50 p-2.5">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1.5 text-[12.5px] text-ink-600 mr-auto">
-          <span><b className="text-ink-900">{filled.length}</b> deliverable{filled.length === 1 ? '' : 's'}</span>
-          {sections.length > 0 && <span><b className="text-ink-900">{sections.length}</b> section{sections.length === 1 ? '' : 's'}</span>}
-          {weeks > 0 && <span><b className="text-ink-900">{weeks}</b> week{weeks === 1 ? '' : 's'}</span>}
-          {clientItems > 0 && <span><b className="text-ink-900">{clientItems}</b> client item{clientItems === 1 ? '' : 's'}</span>}
-        </div>
-        <Select aria-label="Load a template" className="!w-auto !h-9 text-[13px] min-w-[190px]" value="" onChange={(e) => e.target.value && loadTemplate(e.target.value)}>
-          <option value="">Load a template…</option>
-          {templates.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.rows.length})</option>)}
-        </Select>
-        <Button size="sm" icon={BookmarkPlus} disabled={!filled.length} onClick={() => setTplName(tplName == null ? '' : null)}>Save as template</Button>
+    <div className="space-y-3">
+      {/* top bar */}
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="mr-auto text-[13px] text-ink-500">
+          {filled.length} deliverable{filled.length === 1 ? '' : 's'}
+          {weeks > 0 && ` · ${weeks} week${weeks === 1 ? '' : 's'}`}
+          {clientItems > 0 && ` · ${clientItems} item${clientItems === 1 ? '' : 's'} from the client`}
+        </p>
+        <Button size="sm" icon={LayoutTemplate} onClick={() => setPicker((p) => !p)}>Use a template</Button>
+        <Button size="sm" icon={Plus} onClick={() => addTo(flat[flat.length - 1]?.section.trim() ?? '')}>Add deliverable</Button>
       </div>
-      {tplName != null && (
-        <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-ink-100 p-3">
-          <Field label="Template name" className="flex-1 min-w-[200px]"><Input autoFocus value={tplName} maxLength={120} placeholder="e.g. Social media retainer — 3 months" onChange={(e) => setTplName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void storeTemplate()} /></Field>
-          <Button variant="primary" icon={Save} loading={savingTpl} onClick={() => void storeTemplate()}>Save template</Button>
-          <Button variant="ghost" onClick={() => setTplName(null)}>Cancel</Button>
+
+      {/* template picker */}
+      {picker && (
+        <div className="rounded-2xl border border-ink-100 bg-surface p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-[13.5px] font-semibold text-ink-900">Templates</p>
+            <button type="button" aria-label="Close templates" className="h-8 w-8 grid place-items-center rounded-lg text-ink-500 hover:bg-ink-100" onClick={() => setPicker(false)}><X className="w-4 h-4" /></button>
+          </div>
+          {templates.length === 0 ? <p className="text-[13px] text-ink-500">No templates yet.</p> : (
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {templates.map((t) => {
+                const tw = Math.max(0, ...t.rows.map((x: any) => Number(x.week_to ?? x.week_from ?? 0)));
+                const secs = new Set(t.rows.map((x: any) => String(x.section ?? '')).filter(Boolean)).size;
+                return (
+                  <li key={t.id}>
+                    <button type="button" onClick={() => useTemplate(t)}
+                      className="w-full text-left rounded-xl border border-ink-100 px-3.5 py-3 hover:border-primary hover:bg-primary/[0.03]">
+                      <span className="block text-[13.5px] font-semibold text-ink-900">{t.name}</span>
+                      <span className="block text-[12px] text-ink-500 mt-0.5">{t.rows.length} deliverables{secs ? ` · ${secs} sections` : ''}{tw ? ` · ${tw} weeks` : ''}</span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {filled.length > 0 && (
+            <div className="flex flex-wrap items-end gap-2 border-t border-ink-100 pt-3">
+              <Field label="Save this scope as a new template" className="flex-1 min-w-[220px]">
+                <Input value={tplName} maxLength={120} placeholder="Social media retainer — 3 months" onChange={(e) => setTplName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void storeTemplate()} />
+              </Field>
+              <Button icon={Save} loading={savingTpl} onClick={() => void storeTemplate()}>Save template</Button>
+            </div>
+          )}
         </div>
       )}
 
-      {/* sections */}
-      {groups.map((g, gi) => {
-        const isFolded = folded.has(g.section);
-        const spanFrom = Math.min(...g.items.map((x) => num(x.row.week_from) ?? Infinity));
-        const spanTo = Math.max(...g.items.map((x) => num(x.row.week_to) ?? num(x.row.week_from) ?? -Infinity));
-        return (
-          <section key={g.section || '_general'} className="rounded-2xl border border-ink-100 overflow-hidden">
-            <header className="flex items-center gap-2 bg-ink-50/70 px-3 py-2 border-b border-ink-100">
-              <button type="button" className="icon-btn !w-7 !h-7" aria-label={isFolded ? 'Expand section' : 'Collapse section'}
-                onClick={() => setFolded((f) => { const n = new Set(f); if (n.has(g.section)) n.delete(g.section); else n.add(g.section); return n; })}>
-                {isFolded ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
-              </button>
-              <input
-                aria-label="Section name"
-                className="flex-1 min-w-0 bg-transparent font-bold text-[13.5px] text-ink-900 rounded-lg px-1.5 py-1 hover:bg-surface focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/20"
-                defaultValue={g.section}
-                key={g.section}
-                placeholder="General (name this section)"
-                maxLength={80}
-                onBlur={(e) => { const v = e.target.value.trim(); if (v !== g.section) renameSection(g.section, v); }}
-                onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-              />
-              <span className="hidden sm:inline text-[12px] text-ink-500 whitespace-nowrap">
-                {g.items.length} item{g.items.length === 1 ? '' : 's'}{Number.isFinite(spanFrom) ? ` · ${wk(spanFrom, spanTo)}` : ''}
-              </span>
-              <button type="button" className="icon-btn !w-7 !h-7" aria-label="Move section up" disabled={gi === 0} onClick={() => moveSection(gi, -1)}><ArrowUp className="w-3.5 h-3.5" /></button>
-              <button type="button" className="icon-btn !w-7 !h-7" aria-label="Move section down" disabled={gi === groups.length - 1} onClick={() => moveSection(gi, 1)}><ArrowDown className="w-3.5 h-3.5" /></button>
-            </header>
-
-            {!isFolded && (
-              <ul className="divide-y divide-ink-100">
-                {g.items.map(({ row: r }, ri) => {
-                  const isOpen = open === r.key;
-                  const err = issues[r.key];
-                  const wf = num(r.week_from), wt = num(r.week_to) ?? wf, fd = num(r.first_draft_week);
-                  const items = lines(r.client_provides).length;
-                  return (
-                    <li key={r.key} className={cx(err && 'bg-rose-50/40', isOpen && 'bg-primary/[0.03]')}>
-                      {/* collapsed line */}
-                      <div className="flex items-center gap-3 px-3 py-2.5">
-                        <button type="button" onClick={() => setOpen(isOpen ? null : r.key)} aria-expanded={isOpen}
-                          className="flex-1 min-w-0 grid grid-cols-[28px_minmax(0,1fr)] md:grid-cols-[28px_minmax(0,1fr)_170px_90px_120px] items-center gap-3 text-left">
-                          <span className="text-[12px] font-bold text-ink-400 tabular-nums">{number.get(r.key)}</span>
-                          <span className="min-w-0">
-                            <span className={cx('block truncate text-[13.5px] font-semibold', r.task.trim() ? 'text-ink-900' : 'text-ink-400 italic')}>{r.task.trim() || 'New deliverable'}</span>
-                            {err ? <span className="flex items-center gap-1 text-[12px] text-err"><AlertCircle className="w-3 h-3 shrink-0" />{err}</span>
-                              : r.scope.trim() && <span className="block truncate text-[12px] text-ink-500">{r.scope.trim().split('\n')[0]}</span>}
-                          </span>
-                          <span className="hidden md:flex flex-col gap-1">
-                            {wf != null ? <><span className="text-[12px] font-medium text-ink-700">{wk(wf, wt)}</span><WeekBar from={wf} to={wt} draft={fd} weeks={Math.max(weeks, 1)} /></> : <span className="text-[12px] text-ink-400">No weeks</span>}
-                          </span>
-                          <span className="hidden md:block text-[12px] text-ink-600">{fd != null ? `Draft · W${fd}` : <span className="text-ink-400">—</span>}</span>
-                          <span className="hidden md:flex items-center gap-2 text-[12px] text-ink-500">
-                            {r.depends_on.length > 0 && <span className="inline-flex items-center gap-1" title="Builds on"><Link2 className="w-3.5 h-3.5" />{r.depends_on.length}</span>}
-                            {items > 0 && <span className="inline-flex items-center gap-1" title="Client provides"><PackageOpen className="w-3.5 h-3.5" />{items}</span>}
-                          </span>
-                        </button>
-                        <span className="flex items-center gap-0.5 shrink-0">
-                          <button type="button" className="icon-btn !w-8 !h-8" aria-label="Move up" disabled={ri === 0} onClick={() => move(r.key, -1)}><ArrowUp className="w-3.5 h-3.5" /></button>
-                          <button type="button" className="icon-btn !w-8 !h-8" aria-label="Move down" disabled={ri === g.items.length - 1} onClick={() => move(r.key, 1)}><ArrowDown className="w-3.5 h-3.5" /></button>
-                          <button type="button" className="icon-btn !w-8 !h-8 text-rose-700" aria-label={`Remove ${r.task || 'row'}`} onClick={() => remove(r.key)}><Trash2 className="w-3.5 h-3.5" /></button>
-                        </span>
-                      </div>
-
-                      {/* full editor for this row */}
-                      {isOpen && (
-                        <RowEditor
-                          row={r} rows={ordered(rows)} number={number} sections={sections} weekMax={weekMax}
-                          onChange={(p) => set(r.key, p)} onDone={() => setOpen(null)} onDuplicate={() => duplicate(r.key)}
-                        />
-                      )}
-                    </li>
-                  );
-                })}
-                <li className="px-3 py-2">
-                  <button type="button" className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] font-semibold text-primary hover:bg-primary/5" onClick={() => addTo(g.section)}>
-                    <Plus className="w-3.5 h-3.5" />Add deliverable{g.section ? ` to ${g.section}` : ''}
+      <div className={cx('grid gap-4 items-start', openRow && 'lg:grid-cols-[minmax(0,1fr)_380px]')}>
+        {/* the table, grouped by section */}
+        <div className="space-y-3 min-w-0">
+          {groups.map((g, gi) => {
+            const isFolded = folded.has(g.section);
+            const froms = g.items.map((x) => num(x.row.week_from)).filter((x): x is number => x != null);
+            const tos = g.items.map((x) => num(x.row.week_to) ?? num(x.row.week_from)).filter((x): x is number => x != null);
+            const span = froms.length ? weeksText(Math.min(...froms), Math.max(...tos)) : null;
+            return (
+              <section key={g.section || '_general'} className="rounded-2xl border border-ink-100 bg-surface overflow-hidden">
+                <header className="flex items-center gap-2 bg-ink-50 px-3 py-2">
+                  <button type="button" className="h-7 w-7 grid place-items-center rounded-lg text-ink-500 hover:bg-ink-100" aria-label={isFolded ? 'Show section' : 'Hide section'}
+                    onClick={() => setFolded((f) => { const n = new Set(f); if (n.has(g.section)) n.delete(g.section); else n.add(g.section); return n; })}>
+                    {isFolded ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                   </button>
-                </li>
-              </ul>
-            )}
-          </section>
-        );
-      })}
+                  <input
+                    aria-label="Section name" key={g.section} defaultValue={g.section} maxLength={80}
+                    placeholder="Name this section"
+                    className="flex-1 min-w-0 bg-transparent font-semibold text-[14px] text-ink-900 rounded-lg px-1.5 py-1 hover:bg-surface focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/20"
+                    onBlur={(e) => { const v = e.target.value.trim(); if (v !== g.section) renameSection(g.section, v); }}
+                    onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                  />
+                  <span className="hidden sm:inline text-[12px] text-ink-500 whitespace-nowrap">{g.items.length} deliverable{g.items.length === 1 ? '' : 's'}{span ? ` · ${span}` : ''}</span>
+                  <MoreMenu label="Section options" items={[
+                    { label: 'Add deliverable here', onClick: () => addTo(g.section) },
+                    { label: 'Move section up', onClick: () => moveSection(gi, -1), disabled: gi === 0 },
+                    { label: 'Move section down', onClick: () => moveSection(gi, 1), disabled: gi === groups.length - 1 },
+                  ]} />
+                </header>
 
-      {/* new section */}
-      {newSection == null ? (
-        <Button icon={FolderPlus} onClick={() => setNewSection('')}>Add section</Button>
-      ) : (
-        <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-dashed border-ink-200 p-3">
-          <Field label="Section name" className="flex-1 min-w-[200px]">
-            <Input autoFocus value={newSection} maxLength={80} placeholder="e.g. Packaging"
-              onChange={(e) => setNewSection(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && newSection.trim()) { addTo(newSection.trim()); setNewSection(null); } }} />
-          </Field>
-          <Button variant="primary" icon={Plus} disabled={!newSection.trim() || sections.includes(newSection.trim())} onClick={() => { addTo(newSection.trim()); setNewSection(null); }}>Add</Button>
-          <Button variant="ghost" onClick={() => setNewSection(null)}>Cancel</Button>
-          {sections.includes(newSection.trim()) && <p className="w-full text-[12px] text-warn">That section already exists. Use “Add deliverable” inside it.</p>}
+                {!isFolded && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-[13px] table-fixed min-w-[640px]">
+                      <colgroup><col className="w-10" /><col /><col className="w-[92px]" /><col className="w-[112px]" /><col className={openRow ? 'w-[150px]' : 'w-[200px]'} /><col className="w-11" /></colgroup>
+                      <thead>
+                        <tr className="text-left text-[12px] text-ink-500 border-b border-ink-100">
+                          <th className="px-3 py-2 font-medium">#</th>
+                          <th className="px-3 py-2 font-medium">Deliverable</th>
+                          <th className="px-3 py-2 font-medium">Weeks</th>
+                          <th className="px-3 py-2 font-medium">First draft</th>
+                          <th className="px-3 py-2 font-medium">Client provides</th>
+                          <th />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {g.items.map(({ row: r }, ri) => {
+                          const err = issues[r.key];
+                          const wf = num(r.week_from), wt = num(r.week_to) ?? wf, fd = num(r.first_draft_week);
+                          const items = lines(r.client_provides);
+                          const after = r.depends_on.map((k) => byKey.get(k)?.task.trim()).filter(Boolean) as string[];
+                          return (
+                            <tr key={r.key} onClick={() => setOpen(r.key)}
+                              className={cx('align-top border-b border-ink-100 last:border-0 cursor-pointer',
+                                open === r.key ? 'bg-primary/[0.05]' : 'hover:bg-ink-50/70', err && 'bg-rose-50/50')}>
+                              <td className="px-3 py-3 text-ink-400 tabular-nums">{number.get(r.key)}</td>
+                              <td className="px-3 py-3 min-w-0">
+                                <p className={cx('font-medium', r.task.trim() ? 'text-ink-900' : 'text-ink-400 italic')}>{r.task.trim() || 'New deliverable'}</p>
+                                {err ? <p className="text-[12px] text-err mt-0.5">{err}</p>
+                                  : after.length > 0 ? <p className="text-[12px] text-ink-500 mt-0.5 truncate">After: {after.join(', ')}</p>
+                                  : r.scope.trim() && <p className="text-[12px] text-ink-500 mt-0.5 truncate">{r.scope.trim().split('\n')[0]}</p>}
+                              </td>
+                              <td className="px-3 py-3 text-ink-800">{weeksText(wf, wt) ?? <span className="text-ink-300">—</span>}</td>
+                              <td className="px-3 py-3 text-ink-800">{fd != null ? `End of week ${fd}` : <span className="text-ink-300">—</span>}</td>
+                              <td className="px-3 py-3 text-ink-700">
+                                {items.length ? (
+                                  <span className="line-clamp-2">{items.slice(0, 2).join(', ')}{items.length > 2 && <span className="ml-1 inline-block rounded-full bg-ink-100 px-2 text-[11.5px] text-ink-600">+{items.length - 2} more</span>}</span>
+                                ) : <span className="text-ink-300">—</span>}
+                              </td>
+                              <td className="px-1 py-2" onClick={(e) => e.stopPropagation()}>
+                                <MoreMenu label={`Options for ${r.task || 'this deliverable'}`} items={[
+                                  { label: 'Edit', onClick: () => setOpen(r.key) },
+                                  { label: 'Move up', onClick: () => move(r.key, -1), disabled: ri === 0 },
+                                  { label: 'Move down', onClick: () => move(r.key, 1), disabled: ri === g.items.length - 1 },
+                                  { label: 'Duplicate', onClick: () => duplicate(r.key) },
+                                  { label: 'Delete', onClick: () => remove(r.key), danger: true },
+                                ]} />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            );
+          })}
+
+          {newSection == null ? (
+            <button type="button" className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold text-primary hover:bg-primary/5" onClick={() => setNewSection('')}>
+              <FolderPlus className="w-4 h-4" />Add section
+            </button>
+          ) : (
+            <div className="flex flex-wrap items-end gap-2 rounded-2xl border border-dashed border-ink-200 p-3">
+              <Field label="Section name" className="flex-1 min-w-[200px]">
+                <Input autoFocus value={newSection} maxLength={80} placeholder="Packaging"
+                  onChange={(e) => setNewSection(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === 'Enter' && newSection.trim() && !sections.includes(newSection.trim())) { addTo(newSection.trim()); setNewSection(null); } }} />
+              </Field>
+              <Button variant="primary" icon={Plus} disabled={!newSection.trim() || sections.includes(newSection.trim())} onClick={() => { addTo(newSection.trim()); setNewSection(null); }}>Add</Button>
+              <Button variant="ghost" onClick={() => setNewSection(null)}>Cancel</Button>
+              {sections.includes(newSection.trim()) && <p className="w-full text-[12px] text-warn">That section already exists.</p>}
+            </div>
+          )}
         </div>
-      )}
+
+        {/* side form for the selected row */}
+        {openRow && (
+          <RowEditor
+            key={openRow.key}
+            row={openRow} rows={flat} number={number} sections={sections} weekMax={weekMax}
+            onChange={(p) => set(openRow.key, p)} onDone={() => setOpen(null)}
+          />
+        )}
+      </div>
     </div>
   );
 }
 
-function RowEditor({ row: r, rows, number, sections, weekMax, onChange, onDone, onDuplicate }: {
+function RowEditor({ row: r, rows, number, sections, weekMax, onChange, onDone }: {
   row: EditRow; rows: EditRow[]; number: Map<string, number>; sections: string[]; weekMax: number;
-  onChange: (p: Partial<EditRow>) => void; onDone: () => void; onDuplicate: () => void;
+  onChange: (p: Partial<EditRow>) => void; onDone: () => void;
 }) {
   const [more, setMore] = useState(!!(r.unit.trim() || r.timeline.trim() || (r.quantity && r.quantity !== '1') || (r.drafts && r.drafts !== '3') || r.handover.trim()));
   const wf = num(r.week_from);
@@ -518,95 +592,84 @@ function RowEditor({ row: r, rows, number, sections, weekMax, onChange, onDone, 
   const listId = `sections-${r.key}`;
 
   return (
-    <div className="px-3 pb-4 pt-1 sm:pl-[52px]">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 rounded-2xl border border-ink-100 bg-surface p-4">
-        {/* what */}
-        <div className="space-y-3">
-          <Field label="Deliverable" required><Input autoFocus value={r.task} maxLength={200} placeholder="e.g. Colour Palette" onChange={(e) => onChange({ task: e.target.value })} /></Field>
-          <Field label="Key activities" hint="What the work covers. The client sees this.">
-            <Textarea rows={3} className="!min-h-[84px]" maxLength={5000} value={r.scope} placeholder="Primary, secondary and accent colour system" onChange={(e) => onChange({ scope: e.target.value })} />
-          </Field>
-          <Field label="Client provides" hint="One item per line. Each becomes a request to the client when they sign, due when this work starts.">
-            <Textarea rows={3} className="!min-h-[84px]" value={r.client_provides} placeholder={'Brand guidelines\nExisting property palette'} onChange={(e) => onChange({ client_provides: e.target.value })} />
-          </Field>
-        </div>
-
-        {/* when / who */}
-        <div className="space-y-3">
-          <Field label="Section">
-            <Input list={listId} value={r.section} maxLength={80} placeholder="e.g. Visual identity" onChange={(e) => onChange({ section: e.target.value })} />
-            <datalist id={listId}>{sections.map((s) => <option key={s} value={s} />)}</datalist>
-          </Field>
-          <div className="grid grid-cols-3 gap-2">
-            <Field label="From week">
-              <Select value={r.week_from} onChange={(e) => {
-                const v = e.target.value; const f = num(v);
-                onChange({ week_from: v, week_to: f != null && (wt == null || wt < f) ? v : r.week_to, first_draft_week: f == null ? '' : r.first_draft_week });
-              }}>
-                <option value="">—</option>
-                {weekOptions(weekMax).map((w) => <option key={w} value={w}>Week {w}</option>)}
-              </Select>
-            </Field>
-            <Field label="To week">
-              <Select value={r.week_to || r.week_from} disabled={wf == null} onChange={(e) => onChange({ week_to: e.target.value })}>
-                {weekOptions(weekMax).filter((w) => wf == null || w >= wf).map((w) => <option key={w} value={w}>Week {w}</option>)}
-              </Select>
-            </Field>
-            <Field label="First draft">
-              <Select value={r.first_draft_week} disabled={wf == null} onChange={(e) => onChange({ first_draft_week: e.target.value })}>
-                <option value="">—</option>
-                {weekOptions(weekMax).filter((w) => w <= (wt ?? wf ?? 0)).map((w) => <option key={w} value={w}>End of week {w}</option>)}
-              </Select>
-            </Field>
-          </div>
-          <p className="-mt-1 text-[11.5px] text-ink-3">Weeks count from the contract start date and become real dates when the client signs.</p>
-          <Field label="Key team / dependencies" hint="Who's involved or what must be ready (e.g. Chef + F&B, strategy approval).">
-            <Input value={r.team} maxLength={300} placeholder="Brand positioning + visual exploration" onChange={(e) => onChange({ team: e.target.value })} />
-          </Field>
-          <div>
-            <span className="block text-xs font-semibold text-ink-600 mb-1.5">Builds on</span>
-            <div className="flex flex-wrap gap-1.5">
-              {r.depends_on.map((k) => byKey.get(k) && (
-                <span key={k} className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary pl-2.5 pr-1 py-1 text-[12px] font-semibold">
-                  <Link2 className="w-3 h-3" />{number.get(k)}. {byKey.get(k)!.task.trim() || 'Untitled'}
-                  <button type="button" aria-label="Remove link" className="rounded-full p-0.5 hover:bg-primary/15" onClick={() => onChange({ depends_on: r.depends_on.filter((x) => x !== k) })}><X className="w-3 h-3" /></button>
-                </span>
-              ))}
-              {others.length > 0 && (
-                <Select aria-label="Add a deliverable this builds on" className="!w-auto !h-8 text-[12.5px] min-w-[170px]" value="" onChange={(e) => e.target.value && onChange({ depends_on: [...r.depends_on, e.target.value] })}>
-                  <option value="">+ Add…</option>
-                  {others.map((x) => <option key={x.key} value={x.key}>{number.get(x.key)}. {x.task.trim()}</option>)}
-                </Select>
-              )}
+    <aside className="lg:sticky lg:top-0 rounded-2xl border border-ink-100 bg-surface p-4 space-y-3.5" aria-label="Edit deliverable">
+      <div className="flex items-center justify-between">
+        <p className="text-[13px] font-semibold text-ink-500">Deliverable {number.get(r.key)}</p>
+        <button type="button" aria-label="Close" className="h-8 w-8 grid place-items-center rounded-lg text-ink-500 hover:bg-ink-100" onClick={onDone}><X className="w-4 h-4" /></button>
+      </div>
+      <Field label="Name" required><Input autoFocus value={r.task} maxLength={200} placeholder="Colour palette" onChange={(e) => onChange({ task: e.target.value })} /></Field>
+      <Field label="Key activities" hint="The client sees this.">
+        <Textarea rows={3} className="!min-h-[76px]" maxLength={5000} value={r.scope} placeholder="Primary, secondary and accent colour system" onChange={(e) => onChange({ scope: e.target.value })} />
+      </Field>
+      <Field label="Section">
+        <Input list={listId} value={r.section} maxLength={80} placeholder="Visual identity" onChange={(e) => onChange({ section: e.target.value })} />
+        <datalist id={listId}>{sections.map((s) => <option key={s} value={s} />)}</datalist>
+      </Field>
+      <div className="grid grid-cols-2 gap-2">
+        <Field label="Starts">
+          <Select value={r.week_from} onChange={(e) => {
+            const v = e.target.value; const f = num(v);
+            onChange({ week_from: v, week_to: f != null && (wt == null || wt < f) ? v : r.week_to, first_draft_week: f == null ? '' : r.first_draft_week });
+          }}>
+            <option value="">Not set</option>
+            {weekOptions(weekMax).map((w) => <option key={w} value={w}>Week {w}</option>)}
+          </Select>
+        </Field>
+        <Field label="Ends">
+          <Select value={r.week_to || r.week_from} disabled={wf == null} onChange={(e) => onChange({ week_to: e.target.value })}>
+            {wf == null && <option value="">Not set</option>}
+            {weekOptions(weekMax).filter((w) => wf == null || w >= wf).map((w) => <option key={w} value={w}>Week {w}</option>)}
+          </Select>
+        </Field>
+      </div>
+      <Field label="First draft" hint="Weeks count from the contract start date and become dates when the client signs.">
+        <Select value={r.first_draft_week} disabled={wf == null} onChange={(e) => onChange({ first_draft_week: e.target.value })}>
+          <option value="">{wf == null ? 'Set the weeks first' : 'No first draft date'}</option>
+          {weekOptions(weekMax).filter((w) => w <= (wt ?? wf ?? 0)).map((w) => <option key={w} value={w}>End of week {w}</option>)}
+        </Select>
+      </Field>
+      <Field label="Client provides" hint="One per line. The client gets each one as a request when they sign.">
+        <Textarea rows={3} className="!min-h-[76px]" value={r.client_provides} placeholder={'Brand guidelines\nExisting property palette'} onChange={(e) => onChange({ client_provides: e.target.value })} />
+      </Field>
+      <Field label="Team" hint="Who's involved, e.g. Chef + F&B.">
+        <Input value={r.team} maxLength={300} placeholder="Brand strategy + operations" onChange={(e) => onChange({ team: e.target.value })} />
+      </Field>
+      <div>
+        <span className="block text-xs font-semibold text-ink-600 mb-1.5">Starts after</span>
+        <div className="space-y-1.5">
+          {r.depends_on.map((k) => byKey.get(k) && (
+            <div key={k} className="flex items-center justify-between gap-2 rounded-lg bg-ink-50 px-2.5 py-1.5 text-[12.5px] text-ink-800">
+              <span className="truncate">{number.get(k)}. {byKey.get(k)!.task.trim() || 'Untitled'}</span>
+              <button type="button" aria-label="Remove" className="shrink-0 rounded p-0.5 text-ink-500 hover:bg-ink-100" onClick={() => onChange({ depends_on: r.depends_on.filter((x) => x !== k) })}><X className="w-3.5 h-3.5" /></button>
             </div>
-            <p className="text-[11.5px] text-ink-3 mt-1.5">SIGMA warns the team if this starts before those are approved.</p>
-          </div>
-        </div>
-
-        {/* extras */}
-        <div className="lg:col-span-2 border-t border-ink-100 pt-3">
-          <button type="button" className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-ink-600 hover:text-ink-900" onClick={() => setMore((m) => !m)} aria-expanded={more}>
-            {more ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}Quantity, drafts &amp; hand-over items
-          </button>
-          {more && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
-              <Field label="Quantity"><Input type="number" min={0} value={r.quantity} onChange={(e) => onChange({ quantity: e.target.value })} /></Field>
-              <Field label="Unit"><Input maxLength={40} value={r.unit} placeholder="pieces" onChange={(e) => onChange({ unit: e.target.value })} /></Field>
-              <Field label="Drafts included"><Input type="number" min={1} max={20} value={r.drafts} onChange={(e) => onChange({ drafts: e.target.value })} /></Field>
-              <Field label="Timeline note"><Input maxLength={80} value={r.timeline} placeholder="10 working days" onChange={(e) => onChange({ timeline: e.target.value })} /></Field>
-              <Field label="What the client receives (one per line)" className="col-span-2 sm:col-span-4">
-                <Textarea rows={2} className="!min-h-[64px]" value={r.handover} placeholder={'Master files (AI, PDF)\nColour codes sheet'} onChange={(e) => onChange({ handover: e.target.value })} />
-              </Field>
-            </div>
+          ))}
+          {others.length > 0 && (
+            <Select aria-label="Add a deliverable this starts after" className="!h-9 text-[13px]" value="" onChange={(e) => e.target.value && onChange({ depends_on: [...r.depends_on, e.target.value] })}>
+              <option value="">{r.depends_on.length ? 'Add another…' : 'Choose a deliverable…'}</option>
+              {others.map((x) => <option key={x.key} value={x.key}>{number.get(x.key)}. {x.task.trim()}</option>)}
+            </Select>
           )}
         </div>
-
-        <div className="lg:col-span-2 flex items-center justify-end gap-2">
-          <Button size="sm" variant="ghost" icon={Copy} onClick={onDuplicate}>Duplicate</Button>
-          <Button size="sm" variant="primary" onClick={onDone}>Done</Button>
-        </div>
+        <p className="text-[11.5px] text-ink-3 mt-1.5">The team gets a warning if work starts before these are approved.</p>
       </div>
-    </div>
+      <div className="border-t border-ink-100 pt-3">
+        <button type="button" className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-ink-600 hover:text-ink-900" onClick={() => setMore((m) => !m)} aria-expanded={more}>
+          {more ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}Quantity, drafts and hand-over
+        </button>
+        {more && (
+          <div className="grid grid-cols-2 gap-2.5 mt-3">
+            <Field label="Quantity"><Input type="number" min={0} value={r.quantity} onChange={(e) => onChange({ quantity: e.target.value })} /></Field>
+            <Field label="Unit"><Input maxLength={40} value={r.unit} placeholder="pieces" onChange={(e) => onChange({ unit: e.target.value })} /></Field>
+            <Field label="Drafts included"><Input type="number" min={1} max={20} value={r.drafts} onChange={(e) => onChange({ drafts: e.target.value })} /></Field>
+            <Field label="Timeline note"><Input maxLength={80} value={r.timeline} placeholder="10 working days" onChange={(e) => onChange({ timeline: e.target.value })} /></Field>
+            <Field label="Client receives (one per line)" className="col-span-2">
+              <Textarea rows={2} className="!min-h-[60px]" value={r.handover} placeholder={'Master files (AI, PDF)\nColour codes sheet'} onChange={(e) => onChange({ handover: e.target.value })} />
+            </Field>
+          </div>
+        )}
+      </div>
+      <Button variant="primary" className="w-full justify-center" onClick={onDone}>Done</Button>
+    </aside>
   );
 }
 
