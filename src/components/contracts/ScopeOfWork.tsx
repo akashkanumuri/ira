@@ -590,9 +590,15 @@ function RowEditor({ row: r, rows, number, sections, weekMax, onChange, onDone }
   const others = rows.filter((x) => x.key !== r.key && x.task.trim() && !r.depends_on.includes(x.key));
   const byKey = new Map(rows.map((x) => [x.key, x]));
   const listId = `sections-${r.key}`;
+  const boxRef = React.useRef<HTMLElement>(null);
+  // narrow screens show the form under the table: bring it into view when it opens
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) boxRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, []);
 
   return (
-    <aside className="lg:sticky lg:top-0 rounded-2xl border border-ink-100 bg-surface p-4 space-y-3.5" aria-label="Edit deliverable">
+    <aside ref={boxRef} className="lg:sticky lg:top-0 flex flex-col rounded-2xl border border-ink-100 bg-surface lg:max-h-[calc(94vh-230px)] overflow-hidden" aria-label="Edit deliverable">
+      <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-3.5">
       <div className="flex items-center justify-between">
         <p className="text-[13px] font-semibold text-ink-500">Deliverable {number.get(r.key)}</p>
         <button type="button" aria-label="Close" className="h-8 w-8 grid place-items-center rounded-lg text-ink-500 hover:bg-ink-100" onClick={onDone}><X className="w-4 h-4" /></button>
@@ -668,7 +674,10 @@ function RowEditor({ row: r, rows, number, sections, weekMax, onChange, onDone }
           </div>
         )}
       </div>
-      <Button variant="primary" className="w-full justify-center" onClick={onDone}>Done</Button>
+      </div>
+      <div className="shrink-0 border-t border-ink-100 p-3">
+        <Button variant="primary" className="w-full justify-center" onClick={onDone}>Done</Button>
+      </div>
     </aside>
   );
 }
