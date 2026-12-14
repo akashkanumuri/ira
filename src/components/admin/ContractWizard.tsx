@@ -223,8 +223,8 @@ export function ContractWizard({ open, onClose, projectId, projectName, clientId
   );
 
   return (
-    <SidePanel open={open} onClose={onClose} title={contract ? 'Edit contract draft' : 'New contract'} sub={`${projectName} · ${clientName}`} footer={footer}>
-      <ol className="flex items-center gap-1.5 mb-5" aria-label="Steps">
+    <SidePanel open={open} onClose={onClose} wide={step === 'scope' || step === 'review'} title={contract ? 'Edit contract draft' : 'New contract'} sub={`${projectName} · ${clientName}`} footer={footer}>
+      <ol className="flex items-center gap-1.5 mb-5 max-w-[720px]" aria-label="Steps">
         {STEPS.map((s, i) => (
           <li key={s.id} className="flex-1">
             <button
@@ -266,7 +266,7 @@ export function ContractWizard({ open, onClose, projectId, projectName, clientId
 
       {step === 'scope' && (
         <div className="space-y-3">
-          <p className="text-[12.5px] text-ink-600">What you’ll deliver. The client sees this table on the contract before signing, and each row becomes a deliverable once they accept.</p>
+          <p className="text-[12.5px] text-ink-600">What you’ll deliver, week by week. The client sees this on the contract before signing. Each row becomes a deliverable that’s tracked until the client signs off the project. Start from a template or add sections and rows yourself.</p>
           <ScopeEditor rows={scopeRows} onChange={setScopeRows} />
           {problems.scope && <p className="text-[12px] text-warn">{problems.scope}</p>}
         </div>

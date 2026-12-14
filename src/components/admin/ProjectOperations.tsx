@@ -10,6 +10,7 @@ import { DeliverablePage } from '../delivery/DeliverablePage';
 import { StaffClientReview } from '../common/StaffClientReview';
 import { ContractWizard } from './ContractWizard';
 import { ScopeOfWorkCard } from '../contracts/ScopeOfWork';
+import { ContractProgress, ScheduleBadges } from '../contracts/ScopeTracking';
 import { openForInstallment } from '../accounts/documents';
 import { ClientAccessCard, ExtraChargesCard, PaymentDetailsCard, RequestPaymentDialog } from './BillingExtras';
 import {
@@ -583,6 +584,10 @@ function ContractTab({ ws, projectId, projectName, clientId, reload }: { ws: Pro
         </div>
       )}
 
+      {contract && contract.status === 'Accepted' && (
+        <ContractProgress contract={contract} deliverables={ws.deliverables} deps={ws.dependencies} reload={reload} />
+      )}
+
       {contract && contract.status !== 'Terminated' && (
         <ScopeOfWorkCard contract={contract} deliverables={ws.deliverables} frozen={current?.scope ?? null} reload={reload} />
       )}
@@ -761,7 +766,7 @@ function DeliverablesTab({ ws, projectId, employees, reload }: { ws: ProjectWork
         empty={<Empty icon={Package} title="No deliverables" desc="Add the agreed scope items for this project." />}
         cols={[
           { key: 'n', head: 'No.', w: '76px', mobile: 'hide', render: r => <span className="font-mono text-xs text-ink-2">{r.deliverable_number}</span> },
-          { key: 'name', head: 'Deliverable', mobile: 'title', render: r => <div className="min-w-0"><div className="font-medium text-ink truncate">{r.name}</div><div className="text-xs text-ink-3">{r.category ?? ''}{r.weightage != null ? ` · ${r.weightage}%` : ''}</div></div> },
+          { key: 'name', head: 'Deliverable', mobile: 'title', render: r => <div className="min-w-0"><div className="font-medium text-ink truncate">{r.name}</div><div className="text-xs text-ink-3">{r.category ?? ''}{r.weightage != null ? ` · ${r.weightage}%` : ''}</div><ScheduleBadges d={r} all={ws.deliverables} deps={ws.dependencies} compact /></div> },
           { key: 'q', head: 'Qty', render: r => <span className="tnum">{fmtQty(r.quantity, r.unit)}</span> },
           { key: 'due', head: 'Due', render: r => <span className={r.due_date && r.due_date < today && !['Completed', 'Ready for Download', 'Cancelled'].includes(r.status) ? 'text-err text-xs font-medium' : 'text-xs text-ink-2'}>{fmtDate(r.due_date)}</span> },
           { key: 'o', head: 'Responsible', render: r => respName(r) ?? <span className="text-warn text-xs">Unassigned</span> },
@@ -808,7 +813,8 @@ function DeliverablesTab({ ws, projectId, employees, reload }: { ws: ProjectWork
                 ['Category', d.category ?? '—'],
                 ['Start', fmtDate(d.start_date)],
                 ['Due', fmtDate(d.due_date)],
-                ['Timeline', d.timeline ?? '—'],
+                ['Timeline', d.week_from != null ? `Week ${d.week_from}${d.week_to != null && d.week_to !== d.week_from ? `–${d.week_to}` : ''}` : d.timeline ?? '—'],
+                ['First draft', d.first_draft_at ? `Shared ${fmtDate(d.first_draft_at)}` : d.first_draft_due ? `Due ${fmtDate(d.first_draft_due)}` : '—'],
                 ['Weightage', d.weightage != null ? `${d.weightage}%` : '—'],
                 ['Responsible', respName(d) ?? 'Unassigned'],
                 ['Team', d.assigned_team ?? '—'],
@@ -817,6 +823,7 @@ function DeliverablesTab({ ws, projectId, employees, reload }: { ws: ProjectWork
               ]}
             />
             {d.description && <p className="text-[13px] text-ink-2 whitespace-pre-line">{d.description}</p>}
+            <ScheduleBadges d={d} all={ws.deliverables} deps={ws.dependencies} />
 
             <section>
               <div className="flex items-center justify-between mb-2">

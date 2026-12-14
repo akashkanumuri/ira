@@ -892,6 +892,7 @@ export function SidePanel({
   sub,
   children,
   footer,
+  wide,
 }: {
   open: boolean;
   onClose: () => void;
@@ -899,6 +900,8 @@ export function SidePanel({
   sub?: string;
   children: ReactNode;
   footer?: ReactNode;
+  /** Large work area (e.g. a scope-of-work table) instead of the standard 600px panel. */
+  wide?: boolean;
 }) {
   useEffect(() => {
     if (!open) return;
@@ -918,7 +921,8 @@ export function SidePanel({
         aria-modal="true"
         aria-label={title}
         onClick={e => e.stopPropagation()}
-        className="ira-modal w-full sm:max-w-[600px] max-h-[92dvh] sm:max-h-[86vh] !p-0 !rounded-b-none sm:!rounded-[28px] bg-surface flex flex-col overflow-hidden"
+        className={cx('ira-modal w-full max-h-[92dvh] !p-0 !rounded-b-none sm:!rounded-[28px] bg-surface flex flex-col overflow-hidden transition-[max-width] duration-200',
+          wide ? 'sm:max-w-[min(1180px,96vw)] sm:max-h-[94vh]' : 'sm:max-w-[600px] sm:max-h-[86vh]')}
       >
         <header className="flex items-start justify-between gap-3 px-6 pt-6 pb-4 border-b border-ink-100 bg-surface">
           <div className="min-w-0">

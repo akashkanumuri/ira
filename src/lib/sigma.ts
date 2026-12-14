@@ -108,6 +108,13 @@ export interface ContractRow {
   decline_reason: string | null;
   /** Days the client has to pay Term 1 after accepting. */
   first_term_due_days?: number | null;
+  /** Closing: staff asked the client to sign off that everything was delivered. */
+  completion_requested_at?: string | null;
+  /** The client sent the sign-off back, with what is still missing. */
+  completion_returned_reason?: string | null;
+  /** Closed: the client signed off that the project is complete. */
+  completed_at?: string | null;
+  completed_signer?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -141,6 +148,15 @@ export interface ScopeRow {
   unit: string | null;
   timeline: string | null;
   drafts: number | null;
+  /** Work-tracker columns (older contracts don't have them). */
+  section?: string | null;
+  week_from?: number | null;
+  week_to?: number | null;
+  first_draft_week?: number | null;
+  team?: string | null;
+  client_provides?: string[] | null;
+  /** Names of the rows this one builds on. */
+  depends_on?: string[] | null;
 }
 
 export interface AcceptanceRow {
@@ -178,6 +194,17 @@ export interface DeliverableRow {
   handover?: string[] | null;
   included_drafts?: number | null;
   sort_order?: number | null;
+  /** Work-tracker schedule: weeks from the contract start, turned into dates at signing. */
+  week_from?: number | null;
+  week_to?: number | null;
+  first_draft_week?: number | null;
+  first_draft_due?: string | null;
+  /** When the first draft was first shared with the client. */
+  first_draft_at?: string | null;
+  /** What the client provides for this deliverable (becomes client dependencies at signing). */
+  client_provides?: string[] | null;
+  /** Deliverables this one builds on. */
+  depends_on?: string[] | null;
   assigned_team: string | null;
   status: DeliverableStatus;
   priority: 'Low' | 'Medium' | 'High' | 'Critical';

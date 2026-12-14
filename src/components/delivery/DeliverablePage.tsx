@@ -24,7 +24,11 @@ interface Deliv {
   id: string; project_id: string; client_id: string | null; deliverable_number: string; name: string;
   description: string | null; due_date: string | null; status: string; responsible_name: string | null;
   stage_since: string | null; created_at: string; included_drafts: number | null; lock_state: string;
+  /** Work-tracker schedule from the signed scope. */
+  week_from?: number | null; week_to?: number | null; first_draft_due?: string | null; first_draft_at?: string | null;
+  depends_on?: string[] | null;
 }
+interface PredRow { id: string; name: string; deliverable_number: string; status: string }
 interface TaskRow {
   id: string; title: string; description: string | null; status: string; due_date: string | null;
   assigned_to: string | null; research_minutes: number | null; time_spent_minutes: number | null;
@@ -81,6 +85,8 @@ export function DeliverablePage({
   const [tasks, setTasks] = useState<TaskRow[]>([]);
   const [rounds, setRounds] = useState<ClientRound[]>([]);
   const [deps, setDeps] = useState<DepRow[]>([]);
+  /** The deliverables this one builds on (from the signed scope). */
+  const [preds, setPreds] = useState<PredRow[]>([]);
   const [load, setLoad] = useState<Record<string, number>>({});
   const [error, setError] = useState('');
   const [tab, setTab] = useState<TabId>(initialTab ?? 'work');
@@ -117,6 +123,11 @@ export function DeliverablePage({
       if (t.error) throw new Error(t.error.message);
       setTasks((t.data ?? []) as TaskRow[]);
       setDeps((dp.data ?? []) as DepRow[]);
+      const predIds: string[] = Array.isArray(row.depends_on) ? row.depends_on : [];
+      if (predIds.length) {
+        const pr = await db().from('deliverables').select('id, name, deliverable_number, status').in('id', predIds).is('deleted_at', null);
+        setPreds((pr.data ?? []) as PredRow[]);
+      } else setPreds([]);
       setRounds(r);
       const counts: Record<string, number> = {};
       for (const o of (open.data ?? []) as Array<{ assigned_to: string | null }>) if (o.assigned_to) counts[o.assigned_to] = (counts[o.assigned_to] ?? 0) + 1;
@@ -177,6 +188,17 @@ export function DeliverablePage({
       const age = daysSince(pendingRound.sent_at);
       out.push({ key: 'round', age, tone: age >= 3 ? 'rose' : 'amber', title: `${clientName} has not answered draft ${pendingRound.round_no}`, detail: `Sent ${when(pendingRound.sent_at)}. Nothing moves until they approve or ask for changes.` });
     }
+    if (d && !d.first_draft_at && d.first_draft_due && d.first_draft_due < today
+        && ['Pending', 'In Progress', 'Awaiting Client Dependency', 'Under Internal Review'].includes(d.status)) {
+      const late = Math.max(1, Math.floor((new Date(`${today}T00:00:00`).getTime() - new Date(`${d.first_draft_due}T00:00:00`).getTime()) / DAY));
+      out.push({ key: 'first-draft', age: late, tone: 'rose', title: `First draft is ${dayWord(late)} late`, detail: `It was due ${fmtDate(d.first_draft_due)} in the signed scope. Share a draft with ${clientName} to get it back on track.` });
+    }
+    if (d && !['Draft', 'Pending', 'Completed', 'Ready for Download', 'Cancelled'].includes(d.status)) {
+      for (const p of preds) {
+        if (['Completed', 'Ready for Download', 'Cancelled'].includes(p.status)) continue;
+        out.push({ key: `pred-${p.id}`, age: 0, tone: 'amber', title: `Started before “${p.name}” is approved`, detail: `This builds on ${p.deliverable_number} · ${p.name}, which is ${p.status.toLowerCase()}. Check nothing there changes before going further.` });
+      }
+    }
     for (const x of waitingDeps) {
       const age = daysSince(x.created_at);
       out.push({ key: `dep-${x.id}`, age, tone: 'amber', title: `Waiting on ${clientName} for: ${x.name}`, detail: `Asked ${dayWord(age)} ago${x.required_by ? ` · needed by ${fmtDate(x.required_by)}` : ''}.` });
@@ -194,7 +216,7 @@ export function DeliverablePage({
       }
     }
     return out.sort((a, b) => b.age - a.age);
-  }, [pendingRound, waitingDeps, unassigned, openTasks, clientName, nameOf, today]);
+  }, [d, preds, pendingRound, waitingDeps, unassigned, openTasks, clientName, nameOf, today]);
 
   /** The one-line answer to "where is this?", with the step that moves it on. */
   const now = useMemo((): { tone: Tone; title: string; detail: string; action?: { label: string; status?: string; tab?: TabId } } => {
@@ -324,6 +346,8 @@ export function DeliverablePage({
                   <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-brand-50 text-brand-700">{d.deliverable_number}</span>
                 </div>
                 <div className="flex flex-wrap gap-x-5 gap-y-1 text-[13.5px] text-ink-600">
+                  {d.week_from != null && <span>Plan <strong className="text-ink-900">{d.week_to != null && d.week_to !== d.week_from ? `Week ${d.week_from}–${d.week_to}` : `Week ${d.week_from}`}</strong></span>}
+                  {(d.first_draft_due || d.first_draft_at) && <span>First draft <strong className={d.first_draft_at ? 'text-emerald-700' : d.first_draft_due! < today ? 'text-rose-700' : 'text-ink-900'}>{d.first_draft_at ? `shared ${fmtDate(d.first_draft_at)}` : `by ${fmtDate(d.first_draft_due)}`}</strong></span>}
                   <span>Due <strong className="text-ink-900">{d.due_date ? fmtDate(d.due_date) : 'no date'}</strong></span>
                   <span>Drafts <strong className="text-ink-900">{draftsUsed} of {d.included_drafts ?? 3} used</strong></span>
                   <span>Tasks <strong className="text-ink-900">{doneCount} of {live.length} done</strong></span>

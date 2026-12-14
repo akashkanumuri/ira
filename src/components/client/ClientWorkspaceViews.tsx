@@ -84,6 +84,7 @@ import { Stat as UiStat } from '../../ui';
 import { DELIVERY_STAGES, clientStageLabel, clientStageLine, deliveryStageIndex } from '../../lib/deliveryStages';
 import { DeliverableThread } from '../common/DeliverableThread';
 import { ScopeTable } from '../contracts/ScopeOfWork';
+import { ClientSignoff } from '../contracts/ScopeTracking';
 import { ClientVersions } from './ClientVersions';
 import { Gauge, Ring } from '../../ui/charts';
 import { greeting } from '../../ui/motion';
@@ -553,8 +554,8 @@ export function ClientContracts({ user, project, ws, reload, go }: ViewProps) {
             {(version?.scope?.length ?? 0) > 0 && (
               <div className="mt-5 pt-5 border-t border-line">
                 <div className="text-xs text-ink-3 mb-2">Scope of work · what you will receive</div>
-                <ScopeTable rows={version!.scope!} />
-                <p className="text-[12px] text-ink-3 mt-2">Each task becomes a deliverable you can track and review once you sign. Changes after signing go through a change request.</p>
+                <ScopeTable rows={version!.scope!} audience="client" />
+                <p className="text-[12px] text-ink-3 mt-2">Each row becomes a deliverable you can track and review once you sign. Weeks count from the start date. The items you provide are added to your to-do list when you sign. Changes after signing go through a change request.</p>
               </div>
             )}
             {plan.length > 0 && (
@@ -583,9 +584,12 @@ export function ClientContracts({ user, project, ws, reload, go }: ViewProps) {
           </Card>
 
           {contract.status === 'Accepted' ? (
-            <Alert tone="ok" title="Contract accepted">
-              Accepted on {fmtDate(contract.accepted_at, true)} against version {contract.current_version_no}. If IRA issues a revised version you will be asked to review it; this acceptance remains on record.
-            </Alert>
+            <>
+              <ClientSignoff contract={contract} total={ws.deliverables.filter(d => d.contract_id === contract.id && !['Draft', 'Cancelled'].includes(d.status)).length} reload={reload} />
+              <Alert tone="ok" title="Contract accepted">
+                Accepted on {fmtDate(contract.accepted_at, true)} against version {contract.current_version_no}. If IRA issues a revised version you will be asked to review it; this acceptance remains on record.
+              </Alert>
+            </>
           ) : contract.status === 'Declined' ? (
             <Alert tone="err" title="Contract declined">
               Reason given: “{contract.decline_reason}”. Your project team has been notified and may send a revised version.
