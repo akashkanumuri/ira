@@ -171,23 +171,11 @@ async function saveTemplate(name: string, rows: EditRow[]) {
 
 /* ---------------- small pieces ---------------- */
 
+/** First letter upper-case: "current menus" → "Current menus". */
+export const cap = (x: string) => (x ? x.charAt(0).toUpperCase() + x.slice(1) : x);
+
 const wk = (from?: number | null, to?: number | null) =>
   from == null ? null : to != null && to !== from ? `Week ${from}–${to}` : `Week ${from}`;
-
-/** A row of week cells: the work window filled, the first-draft week marked. */
-export function WeekBar({ from, to, draft, weeks, className }: { from?: number | null; to?: number | null; draft?: number | null; weeks: number; className?: string }) {
-  if (from == null || weeks < 1) return null;
-  const end = to ?? from;
-  return (
-    <span className={cx('inline-flex items-center gap-[3px]', className)} aria-hidden>
-      {Array.from({ length: weeks }, (_, i) => i + 1).map((w) => (
-        <span key={w} className={cx('relative h-2 w-3 rounded-[3px]', w >= from && w <= end ? 'bg-primary' : 'bg-ink-100')}>
-          {draft === w && <span className="absolute -top-[3px] left-1/2 -translate-x-1/2 h-1.5 w-1.5 rounded-full bg-amber-500 ring-2 ring-surface" />}
-        </span>
-      ))}
-    </span>
-  );
-}
 
 const weekOptions = (max: number) => Array.from({ length: max }, (_, i) => i + 1);
 
@@ -209,12 +197,7 @@ export function ScopeTable({ rows, caption, audience = 'staff' }: { rows: ScopeR
     <div className="space-y-5">
       {caption && <p className="text-xs text-ink-3">{caption}</p>}
       {tracker && (
-        <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-3">
-          <span>{rows.length} deliverables</span>
-          {weeks > 0 && <span>{weeks} weeks from the start date</span>}
-          {weeks > 0 && <span className="inline-flex items-center gap-1.5"><span className="h-2 w-3 rounded-[3px] bg-primary" />Work window</span>}
-          {weeks > 0 && <span className="inline-flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />First draft</span>}
-        </p>
+        <p className="text-[12px] text-ink-3">{rows.length} deliverables{weeks > 0 ? ` · ${weeks} weeks from the start date` : ''}</p>
       )}
       {groups.map((g, gi) => (
         <section key={g.section || '_'}>
@@ -228,7 +211,7 @@ export function ScopeTable({ rows, caption, audience = 'staff' }: { rows: ScopeR
                 {r.scope && <p className="text-[13px] text-ink-2 mt-1 whitespace-pre-line">{r.scope}</p>}
                 {r.first_draft_week != null && <p className="text-[12.5px] mt-2"><span className="font-semibold text-ink-700">First draft: </span>end of week {r.first_draft_week}</p>}
                 {(r.handover?.length ?? 0) > 0 && <p className="text-[12.5px] mt-1"><span className="font-semibold text-ink-700">You receive: </span>{r.handover.join(', ')}</p>}
-                {(r.client_provides?.length ?? 0) > 0 && <p className="text-[12.5px] mt-1"><span className="font-semibold text-ink-700">{youProvide}: </span>{r.client_provides!.join(', ')}</p>}
+                {(r.client_provides?.length ?? 0) > 0 && <p className="text-[12.5px] mt-1"><span className="font-semibold text-ink-700">{youProvide}: </span>{r.client_provides!.map(cap).join(', ')}</p>}
                 {(r.depends_on?.length ?? 0) > 0 && <p className="text-[12.5px] mt-1 text-ink-3">Builds on {r.depends_on!.join(', ')}</p>}
                 {qtyLine(r) && <p className="text-[12px] text-ink-3 mt-1.5">{qtyLine(r)}</p>}
               </li>
@@ -268,10 +251,10 @@ export function ScopeTable({ rows, caption, audience = 'staff' }: { rows: ScopeR
                     {tracker ? (
                       <>
                         <td className="px-3 py-3 whitespace-nowrap">
-                          {r.week_from != null ? (<><p className="font-medium text-ink-800">{wk(r.week_from, r.week_to)}</p><WeekBar className="mt-1.5" from={r.week_from} to={r.week_to} draft={r.first_draft_week} weeks={weeks} /></>) : <span className="text-ink-3">{r.timeline || '—'}</span>}
+                          {r.week_from != null ? <span className="text-ink-800">{wk(r.week_from, r.week_to)}</span> : <span className="text-ink-3">{r.timeline || '—'}</span>}
                         </td>
                         <td className="px-3 py-3 whitespace-nowrap text-ink-700">{r.first_draft_week != null ? `End of week ${r.first_draft_week}` : '—'}</td>
-                        <td className="px-3 py-3">{(r.client_provides?.length ?? 0) ? <ul className="space-y-0.5 text-ink-700">{r.client_provides!.map((h, j) => <li key={j}>• {h}</li>)}</ul> : <span className="text-ink-3">—</span>}</td>
+                        <td className="px-3 py-3">{(r.client_provides?.length ?? 0) ? <ul className="space-y-0.5 text-ink-700">{r.client_provides!.map((h, j) => <li key={j}>• {cap(h)}</li>)}</ul> : <span className="text-ink-3">—</span>}</td>
                         {audience === 'staff' && (
                           <td className="px-3 py-3 text-ink-700">
                             {r.team && <p>{r.team}</p>}
@@ -526,7 +509,7 @@ export function ScopeEditor({ rows, onChange }: { rows: EditRow[]; onChange: (ro
                               <td className="px-3 py-3 text-ink-800">{fd != null ? `End of week ${fd}` : <span className="text-ink-300">—</span>}</td>
                               <td className="px-3 py-3 text-ink-700">
                                 {items.length ? (
-                                  <span className="line-clamp-2">{items.slice(0, 2).join(', ')}{items.length > 2 && <span className="ml-1 inline-block rounded-full bg-ink-100 px-2 text-[11.5px] text-ink-600">+{items.length - 2} more</span>}</span>
+                                  <span className="line-clamp-2">{items.slice(0, 2).map(cap).join(', ')}{items.length > 2 && <span className="ml-1 inline-block rounded-full bg-ink-100 px-2 text-[11.5px] text-ink-600">+{items.length - 2} more</span>}</span>
                                 ) : <span className="text-ink-300">—</span>}
                               </td>
                               <td className="px-1 py-2" onClick={(e) => e.stopPropagation()}>

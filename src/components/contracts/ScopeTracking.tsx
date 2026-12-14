@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock3, FileCheck2, Link2, PackageOpen, Send } from 'lucide-react';
 import { Button, Card, CardHead, Checkbox, Field, Input, Textarea, cx, useToast } from '../client/ClientUI';
 import { errorMessage, fmtDate, rpc, todayIST, type ContractRow, type DeliverableRow } from '../../lib/sigma';
-import { WeekBar } from './ScopeOfWork';
 
 /**
  * Tracking a signed scope until it is closed: per-deliverable schedule signals (week window, first draft,
@@ -129,13 +128,12 @@ export function ContractProgress({ contract, deliverables, deps, reload }: {
             <span className="text-[13px] font-semibold text-ink-800 truncate">{s.name}</span>
             <span className="text-[12px] text-ink-500 tabular-nums sm:order-last text-right">{s.done}/{s.items.length}</span>
             <span className="col-span-2 sm:col-span-1 flex items-center gap-3 min-w-0">
-              {weeks > 0 && s.from != null ? <WeekBar from={s.from} to={s.to} weeks={weeks} draft={now != null && now <= weeks ? now : null} /> : <span className="text-[12px] text-ink-400">No weeks set</span>}
-              <span className="flex-1 h-1.5 rounded-full bg-ink-100 overflow-hidden hidden md:block"><span className="block h-full bg-emerald-500" style={{ width: `${(s.done / s.items.length) * 100}%` }} /></span>
+              <span className="w-24 shrink-0 text-[12px] text-ink-600">{s.from != null ? (s.to != null && s.to !== s.from ? `Weeks ${s.from}–${s.to}` : `Week ${s.from}`) : 'No weeks set'}</span>
+              <span className="flex-1 h-1.5 rounded-full bg-ink-100 overflow-hidden"><span className="block h-full bg-emerald-500" style={{ width: `${(s.done / s.items.length) * 100}%` }} /></span>
             </span>
           </li>
         ))}
       </ul>
-      {now != null && weeks > 0 && <p className="mt-2 text-[11.5px] text-ink-400 flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />marks the current week</p>}
 
       {/* closing */}
       <div className="mt-5 pt-4 border-t border-ink-100">

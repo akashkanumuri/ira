@@ -338,8 +338,10 @@ export interface PaymentRow {
 
 /* ------------------------------------------------------------- formatting */
 
-export const inr = (n: number | null | undefined) =>
-  '₹' + Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+export const inr = (n: number | null | undefined) => {
+  const v = Math.round(Number(n || 0) * 100) / 100;
+  return '₹' + v.toLocaleString('en-IN', Number.isInteger(v) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+};
 
 export function fmtDate(value: string | null | undefined, withTime = false): string {
   if (!value) return '—';

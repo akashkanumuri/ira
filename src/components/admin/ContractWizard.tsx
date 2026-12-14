@@ -162,6 +162,22 @@ export function ContractWizard({ open, onClose, projectId, projectName, clientId
     return p;
   }, [title, amount, start, end, dueDays, docUrl, body, terms, pctTotal, planLocked, version?.document_url, scopeRows]);
 
+  /** The scope's last week as a date, when the weeks and the start date are known. */
+  const scopeWeeks = Math.max(0, ...scopeRows.map(r => Number(r.week_to || r.week_from || 0)));
+  const scopeEnd = start && scopeWeeks > 0
+    ? (() => { const d = new Date(`${start}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + scopeWeeks * 7 - 1); return d.toISOString().slice(0, 10); })()
+    : null;
+  const datesNote = scopeWeeks > 0 && !start
+    ? <p className="rounded-xl bg-ink-50 px-3.5 py-2.5 text-[12.5px] text-ink-700">The scope runs {scopeWeeks} week{scopeWeeks === 1 ? '' : 's'}. Add a start date in step 1, or the weeks will count from the day the client signs.</p>
+    : scopeEnd && end && end < scopeEnd
+      ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-amber-50 px-3.5 py-2.5 text-[12.5px] text-amber-900">
+          <span className="flex-1 min-w-[240px]">The scope runs {scopeWeeks} weeks, until <b>{fmtDate(scopeEnd)}</b>, but the contract ends on <b>{fmtDate(end)}</b>.</span>
+          <Button size="sm" onClick={() => setEnd(scopeEnd)}>Change end date to {fmtDate(scopeEnd)}</Button>
+        </div>
+      )
+      : null;
+
   const idx = STEPS.findIndex(s => s.id === step);
   const canNext = !problems[step as Exclude<Step, 'review'>];
   const allOk = !problems.details && !problems.scope && !problems.terms && !problems.plan;
@@ -289,6 +305,7 @@ export function ContractWizard({ open, onClose, projectId, projectName, clientId
       {step === 'scope' && (
         <div className="space-y-3">
           <p className="text-[12.5px] text-ink-600">What you’ll deliver, week by week. The client sees this on the contract before signing. Each row becomes a deliverable that’s tracked until the client signs off the project. Start from a template or add sections and rows yourself.</p>
+          {datesNote}
           <ScopeEditor rows={scopeRows} onChange={setScopeRows} />
           {problems.scope && <p className="text-[12px] text-warn">{problems.scope}</p>}
         </div>
@@ -388,6 +405,7 @@ export function ContractWizard({ open, onClose, projectId, projectName, clientId
               <span className="text-ink-500">Term 1 due</span><span className="text-right">{Number(dueDays) === 0 ? 'On acceptance' : `${dueDays} days after acceptance`}</span>
             </div>
           </div>
+          {datesNote}
           <div className="rounded-2xl border border-ink-100 p-4">
             <p className="text-[12px] font-semibold text-ink-500 uppercase tracking-wide mb-2">Scope of work</p>
             <ScopeTable rows={scopePreview(scopeRows)} />
