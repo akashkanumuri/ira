@@ -416,7 +416,10 @@ const emptyContract: ContractForm = { title: '', ref: '', url: '', value: '', ta
 function ContractTab({ ws, projectId, projectName, clientId, reload }: { ws: ProjectWorkspace; projectId: string; projectName: string; clientId: string | null; reload: () => Promise<void> }) {
   const { busy, run } = useBusy();
   const contract = ws.contracts[0] ?? null;
-  const [wizard, setWizard] = useState(false);
+  // the contract form's open state lives in the address (?form=contract) so a refresh reopens it
+  const [formParam, setFormParam] = useUrlState<string>('form', '');
+  const wizard = formParam === 'contract';
+  const setWizard = (v: boolean) => setFormParam(v ? 'contract' : '');
   const [showTerms, setShowTerms] = useState(false);
   const plan = contract ? ws.installments.filter(i => i.contract_id === contract.id && i.term_no != null).sort((a, b) => (a.term_no ?? 0) - (b.term_no ?? 0)) : [];
   const editableDraft = !!contract && contract.status === 'Draft' && !contract.sent_at;

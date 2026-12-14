@@ -88,8 +88,23 @@ export function ContractWizard({ open, onClose, projectId, projectName, clientId
   /** Once a term was asked for or paid, the plan can only change from Billing. */
   const planLocked = planTerms.some(i => i.requested_at || Number(i.amount_paid) > 0);
 
+  /** Unsent work in this form, kept for this browser tab so a refresh doesn't lose it. */
+  const draftKey = `sigma:contract-draft:${projectId}:${contract?.id ?? 'new'}`;
+  const [restored, setRestored] = useState(false);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) { try { sessionStorage.removeItem(draftKey); } catch { /* storage unavailable */ } setRestored(false); return; }
+    let draft: any = null;
+    try { draft = JSON.parse(sessionStorage.getItem(draftKey) ?? 'null'); } catch { draft = null; }
+    if (draft && typeof draft === 'object') {
+      setStep(STEPS.some(x => x.id === draft.step) ? draft.step : 'details');
+      setTitle(String(draft.title ?? '')); setValue(String(draft.value ?? '')); setStart(String(draft.start ?? ''));
+      setEnd(String(draft.end ?? '')); setDueDays(String(draft.dueDays ?? '7')); setDocUrl(String(draft.docUrl ?? ''));
+      setBody(String(draft.body ?? ''));
+      setScopeRows(Array.isArray(draft.scopeRows) && draft.scopeRows.length ? draft.scopeRows : [blankScopeRow()]);
+      setTerms(Array.isArray(draft.terms) && draft.terms.length ? draft.terms : termsFrom([50, 30, 20]));
+      setRestored(true);
+    } else {
     setStep('details');
     setTitle(contract?.title ?? `${projectName} agreement`);
     setValue(contract?.contract_value != null ? String(contract.contract_value) : '');
@@ -100,6 +115,8 @@ export function ContractWizard({ open, onClose, projectId, projectName, clientId
     setBody(version?.terms_body ?? '');
     setScopeRows(existingScope.length ? existingScope.map(scopeRowFrom) : [blankScopeRow()]);
     setTerms(planTerms.length ? planTerms.map(t => ({ name: t.name, pct: String(t.percentage ?? '') })) : termsFrom([50, 30, 20]));
+    setRestored(true);
+    }
     void (async () => {
       if (clientId) {
         const { data } = await db.from('clients').select('company_name').eq('id', clientId).maybeSingle();
@@ -110,6 +127,11 @@ export function ContractWizard({ open, onClose, projectId, projectName, clientId
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, contract?.id]);
+
+  useEffect(() => {
+    if (!open || !restored) return;
+    try { sessionStorage.setItem(draftKey, JSON.stringify({ step, title, value, start, end, dueDays, docUrl, body, terms, scopeRows })); } catch { /* storage full or unavailable */ }
+  }, [open, restored, draftKey, step, title, value, start, end, dueDays, docUrl, body, terms, scopeRows]);
 
   const amount = Number(value);
   const pctTotal = terms.reduce((s, t) => s + (Number(t.pct) || 0), 0);
