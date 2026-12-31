@@ -6,7 +6,7 @@ import { Badge, EmptyState, Notice, PillTabs, Skeleton, cx } from '../../ui';
 interface Role { code: string; name: string; scope: 'staff' | 'client'; description: string | null }
 interface Permission { code: string; module: string; description: string }
 
-const MODULE_LABEL: Record<string, string> = { admin: 'Clients & delivery', finance: 'Finance', hr: 'People', employee: 'Employee self-service', client: 'Client portal' };
+const MODULE_LABEL: Record<string, string> = { admin: 'Clients & deliverables', finance: 'Finance', hr: 'People', employee: 'Employee self-service', client: 'Client portal' };
 const ROLE_ORDER = ['super_admin', 'admin', 'finance_admin', 'hr_admin', 'project_manager', 'employee', 'client_admin', 'client_user'];
 
 /**

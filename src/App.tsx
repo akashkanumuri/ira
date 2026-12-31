@@ -659,7 +659,7 @@ function Portal({ user, onLogout }: { user: AuthUser; onLogout: () => Promise<vo
     ? [
       { items: [{ id: 'admin-dashboard', label: 'Dashboard', icon: LayoutDashboard }] },
       {
-        label: 'Clients & delivery', items: [
+        label: 'Clients & deliverables', items: [
           { id: 'admin-leads', label: 'Leads', icon: PhoneCall },
           { id: 'admin-clients', label: 'Clients', icon: Building2 },
           { id: 'admin-services', label: 'Services', icon: ShoppingBag },

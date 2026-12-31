@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
-import { ChevronsLeft, ChevronsRight, LogOut, MoreHorizontal, X } from 'lucide-react';
+import { ChevronDown, ChevronsLeft, ChevronsRight, LogOut, MoreHorizontal, X } from 'lucide-react';
 import { Avatar, cx } from './index';
 
 export interface NavItem {
@@ -22,6 +22,35 @@ function readCollapsed(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Sidebar sections the person folded away, remembered per browser. */
+const CLOSED_KEY = 'sigma.sidebar.closedSections';
+
+function readClosed(): string[] {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(CLOSED_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** A section heading that folds its pages away; the arrow points down when open. */
+function SectionToggle({ group, open, onToggle, className }: { group: NavGroup; open: boolean; onToggle: () => void; className?: string }) {
+  const badge = open ? 0 : group.items.reduce((s, i) => s + (i.badge ?? 0), 0);
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      className={cx('eyebrow w-full flex items-center gap-1.5 rounded-lg hover:text-ink-800 transition-colors text-left', className)}
+    >
+      <span className="flex-1 min-w-0 truncate">{group.label}</span>
+      {badge > 0 && <Badge n={badge} />}
+      <ChevronDown className={cx('w-3.5 h-3.5 shrink-0 transition-transform duration-200', !open && '-rotate-90')} aria-hidden />
+    </button>
+  );
 }
 
 function Badge({ n, active }: { n?: number; active?: boolean }) {
@@ -98,6 +127,18 @@ export function AppShell({
 }) {
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [closed, setClosed] = useState<string[]>(readClosed);
+  /** The section holding the current page always stays open. */
+  const isOpen = (g: NavGroup) => !g.label || !closed.includes(g.label) || g.items.some((i) => i.id === active);
+  const toggle = (g: NavGroup) => {
+    if (!g.label) return;
+    const label = g.label;
+    setClosed((cur) => {
+      const next = isOpen(g) ? [...cur.filter((x) => x !== label), label] : cur.filter((x) => x !== label);
+      try { window.localStorage.setItem(CLOSED_KEY, JSON.stringify(next)); } catch { /* storage unavailable — keep in memory only */ }
+      return next;
+    });
+  };
   const allItems = groups.flatMap((g) => g.items);
   const primary = mobilePrimary.map((id) => allItems.find((i) => i.id === id)).filter(Boolean) as NavItem[];
   const moreActive = !primary.some((i) => i.id === active);
@@ -144,9 +185,9 @@ export function AppShell({
             <nav className="flex-1 overflow-y-auto px-3 pb-3 space-y-5" aria-label="Main navigation">
               {groups.map((g, gi) => (
                 <div key={g.label ?? gi} className="space-y-1">
-                  {g.label && !collapsed && <p className="eyebrow px-3 pb-1 pt-1">{g.label}</p>}
+                  {g.label && !collapsed && <SectionToggle group={g} open={isOpen(g)} onToggle={() => toggle(g)} className="px-3 pb-1 pt-1" />}
                   {g.label && collapsed && gi > 0 && <div className="mx-4 my-2 h-px bg-ink-100" aria-hidden />}
-                  {g.items.map((item) => (
+                  {(collapsed || isOpen(g)) && g.items.map((item) => (
                     <NavButton key={item.id} item={item} active={item.id === active} collapsed={collapsed} onClick={() => go(item.id)} />
                   ))}
                 </div>
@@ -263,8 +304,8 @@ export function AppShell({
           </div>
           {groups.map((g, gi) => (
             <div key={g.label ?? gi} className="mb-4">
-              {g.label && <p className="eyebrow mb-2 px-1">{g.label}</p>}
-              <div className="grid grid-cols-3 gap-2">
+              {g.label && <SectionToggle group={g} open={isOpen(g)} onToggle={() => toggle(g)} className="mb-2 px-1 py-1" />}
+              {isOpen(g) && <div className="grid grid-cols-3 gap-2">
                 {g.items.map((item) => {
                   const Icon = item.icon;
                   const on = item.id === active;
@@ -283,7 +324,7 @@ export function AppShell({
                     </button>
                   );
                 })}
-              </div>
+              </div>}
             </div>
           ))}
           <button type="button" onClick={onSignOut} className="btn-danger w-full mt-1">
