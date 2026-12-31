@@ -58,6 +58,7 @@ import {
   AWAITING_CLIENT_CONTRACT,
   OPEN_MODIFICATION,
   computeProgress,
+  contractPriceLabel,
   errorMessage,
   fmtBytes,
   fmtDate,
@@ -66,7 +67,9 @@ import {
   inr,
   installmentTotal,
   isLocked,
+  isMonthly,
   latestFiles,
+  monthLabel,
   openFile,
   rpc,
   todayIST,
@@ -117,7 +120,12 @@ const MANUAL_LOCK_MESSAGE = 'Download is temporarily unavailable. Please contact
 /** Client-facing label: the underlying status is preserved while access is locked. */
 const clientStatus = (d: DeliverableRow) => (isLocked(d.lock_state) && d.status === 'Ready for Download' ? 'Locked' : d.status);
 
+const PAYMENT_PENDING = 'Payment pending: ';
+
 function lockText(d: DeliverableRow) {
+  if (d.lock_state === 'locked_manual' && d.lock_reason?.startsWith(PAYMENT_PENDING)) {
+    return `Download is paused until ${d.lock_reason.slice(PAYMENT_PENDING.length)} is paid.`;
+  }
   return d.lock_state === 'locked_payment' ? LOCK_MESSAGE : MANUAL_LOCK_MESSAGE;
 }
 
@@ -383,7 +391,7 @@ export function ClientDashboard({ user, project, ws, go }: ViewProps) {
           {contract ? (
             <KV cols={2} items={[
               ['Title', contract.title],
-              ['Value', contract.contract_value != null ? `${inr(contract.contract_value)}${contract.tax_note ? ' ' + contract.tax_note : ''}` : '—'],
+              [isMonthly(contract) ? 'Price' : 'Value', isMonthly(contract) ? contractPriceLabel(contract) : contract.contract_value != null ? `${inr(contract.contract_value)}${contract.tax_note ? ' ' + contract.tax_note : ''}` : '—'],
               ['Accepted', contract.accepted_at ? fmtDate(contract.accepted_at) : 'Not yet'],
               ['Runs', `${fmtDate(contract.start_date)} – ${fmtDate(contract.end_date)}`],
               ['Renewal date', fmtDate(contract.renewal_date)],
@@ -524,7 +532,7 @@ export function ClientContracts({ user, project, ws, reload, go }: ViewProps) {
             <KV
               cols={3}
               items={[
-                ['Contract value', contract.contract_value != null ? `${inr(contract.contract_value)} · GST incl.` : '—'],
+                [isMonthly(contract) ? 'Price' : 'Contract value', contractPriceLabel(contract)],
                 ['Start date', fmtDate(contract.start_date)],
                 ['End date', fmtDate(contract.end_date)],
                 ['Renewal date', fmtDate(contract.renewal_date)],
@@ -571,6 +579,22 @@ export function ClientContracts({ user, project, ws, reload, go }: ViewProps) {
                 </ul>
                 <p className="text-[12px] text-ink-3 mt-2">
                   {plan[0].name} is due {contract.first_term_due_days ? `within ${contract.first_term_due_days} days of signing` : 'when you sign'}. Work starts once it’s received. The team asks for later payments as the work progresses.
+                </p>
+              </div>
+            )}
+            {isMonthly(contract) && (
+              <div className="mt-5 pt-5 border-t border-line">
+                <div className="text-xs text-ink-3 mb-2">How you pay</div>
+                <ul className="rounded-2xl border border-line divide-y divide-line text-[13px]">
+                  <li className="px-4 py-2.5 flex justify-between gap-3"><span className="text-ink-3">Billing</span><span className="font-semibold text-right">{contract.billing_mode === 'monthly_prepaid' ? 'Every month, in advance' : 'Every month, after the month ends'}</span></li>
+                  <li className="px-4 py-2.5 flex justify-between gap-3"><span className="text-ink-3">Amount</span><span className="font-semibold text-right">{contractPriceLabel(contract)}</span></li>
+                  {contract.billing_start_month && <li className="px-4 py-2.5 flex justify-between gap-3"><span className="text-ink-3">First month billed</span><span className="font-semibold text-right">{monthLabel(contract.billing_start_month)}</span></li>}
+                  <li className="px-4 py-2.5 flex justify-between gap-3"><span className="text-ink-3">Each bill is due</span><span className="font-semibold text-right">{contract.bill_due_days ?? 15} days after it’s issued</span></li>
+                </ul>
+                <p className="text-[12px] text-ink-3 mt-2">
+                  {contract.billing_mode === 'monthly_prepaid'
+                    ? 'Work starts when you sign. Each month’s GST invoice is sent before the month starts.'
+                    : 'Work starts when you sign. After each month, you get a GST invoice that lists the work done that month.'}
                 </p>
               </div>
             )}
@@ -1270,7 +1294,9 @@ export function ClientPayments({ user, project, ws, reload }: ViewProps) {
     <>
       <PageHeader title="Billing & Payment" desc="Milestones are marked paid only after finance verifies the receipt against the bank statement." />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-        <Stat label="Contract value" value={contract?.contract_value != null ? inr(contract.contract_value) : '—'} sub="GST included" />
+        {isMonthly(contract)
+          ? <Stat label="Monthly" value={contract?.billing_mode === 'monthly_prepaid' && contract.monthly_fee != null ? inr(contract.monthly_fee) : 'Work done'} sub={contract?.billing_mode === 'monthly_prepaid' ? 'Fixed fee + GST' : 'Billed after each month'} />
+          : <Stat label="Contract value" value={contract?.contract_value != null ? inr(contract.contract_value) : '—'} sub="GST included" />}
         <Stat label="Amount paid" value={inr(paid)} sub="Verified receipts" />
         <Stat label="Amount due" value={inr(Math.max(0, total - paid))} sub={`of ${inr(total)} billed`} />
         <Stat label="Overdue" value={inr(overdue.reduce((s, i) => s + installmentTotal(i) - Number(i.amount_paid), 0))} sub={`${overdue.length} milestone${overdue.length === 1 ? '' : 's'}`} tone={overdue.length ? 'err' : undefined} />
@@ -1278,6 +1304,11 @@ export function ClientPayments({ user, project, ws, reload }: ViewProps) {
       {ws.deliverables.some(d => d.lock_state === 'locked_payment') && (
         <div className="mb-4">
           <Alert tone="err" title="Downloads temporarily unavailable">{LOCK_MESSAGE} Access is restored automatically once payment is verified.</Alert>
+        </div>
+      )}
+      {!ws.deliverables.some(d => d.lock_state === 'locked_payment') && ws.deliverables.some(d => d.lock_state === 'locked_manual' && d.lock_reason?.startsWith(PAYMENT_PENDING)) && (
+        <div className="mb-4">
+          <Alert tone="err" title="Downloads paused">Downloads are paused until the overdue bill is paid. They open again automatically once your payment is verified.</Alert>
         </div>
       )}
       {ws.installments.some(i => canPay(i)) && (

@@ -13,6 +13,7 @@ import { ScopeOfWorkCard } from '../contracts/ScopeOfWork';
 import { ContractProgress, ScheduleBadges } from '../contracts/ScopeTracking';
 import { openForInstallment } from '../accounts/documents';
 import { ClientAccessCard, ExtraChargesCard, PaymentDetailsCard, RequestPaymentDialog } from './BillingExtras';
+import { MonthlyBillingCard, WorkPausedBanner } from './MonthlyBilling';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -64,6 +65,7 @@ import {
   DELIVERABLE_TRANSITIONS,
   OPEN_MODIFICATION,
   computeProgress,
+  contractPriceLabel,
   errorMessage,
   fmtBytes,
   fmtDate,
@@ -72,6 +74,7 @@ import {
   inr,
   installmentTotal,
   isLocked,
+  isMonthly,
   latestFiles,
   loadProjectWorkspace,
   must,
@@ -327,12 +330,13 @@ export function ProjectOperations({ projectId, projectName, clientId, employees,
           ...(mode === 'admin' ? [{ id: 'activity', label: 'Activity' }] : []),
         ]}
       />
+      <WorkPausedBanner projectId={projectId} refreshKey={ws} />
       {tab === 'overview' && <Overview ws={ws} go={setTab} money={mode === 'admin'} />}
       {tab === 'contract' && mode === 'admin' && <ContractTab ws={ws} projectId={projectId} projectName={projectName} clientId={clientId} reload={reload} />}
       {tab === 'deliverables' && <DeliverablesTab ws={ws} projectId={projectId} employees={employees} reload={reload} />}
       {tab === 'modifications' && <ModificationsTab ws={ws} reload={reload} />}
       {tab === 'dependencies' && <DependenciesTab ws={ws} reload={reload} />}
-      {tab === 'billing' && mode === 'admin' && <BillingTab ws={ws} projectId={projectId} clientId={clientId} mode={mode} reload={reload} />}
+      {tab === 'billing' && mode === 'admin' && <BillingTab ws={ws} projectId={projectId} projectName={projectName} clientId={clientId} mode={mode} reload={reload} />}
       {tab === 'activity' && mode === 'admin' && <ActivityTab projectId={projectId} />}
     </div>
   );
@@ -498,7 +502,7 @@ function ContractTab({ ws, projectId, projectName, clientId, reload }: { ws: Pro
             <KV
               cols={3}
               items={[
-                ['Value', contract.contract_value != null ? `${inr(contract.contract_value)} · GST incl.` : '—'],
+                [isMonthly(contract) ? 'Price' : 'Value', contractPriceLabel(contract)],
                 ['Start', fmtDate(contract.start_date)],
                 ['End', fmtDate(contract.end_date)],
                 ['Renewal', fmtDate(contract.renewal_date)],
@@ -1092,9 +1096,12 @@ function DependenciesTab({ ws, reload }: { ws: ProjectWorkspace; reload: () => P
 
 /* ------------------------------------------------------------------ Billing */
 
-function BillingTab({ ws, projectId, clientId, mode, reload }: { ws: ProjectWorkspace; projectId: string; clientId: string | null; mode: 'admin' | 'manager'; reload: () => Promise<void> }) {
+function BillingTab({ ws, projectId, projectName, clientId, mode, reload }: { ws: ProjectWorkspace; projectId: string; projectName: string; clientId: string | null; mode: 'admin' | 'manager'; reload: () => Promise<void> }) {
   const { busy, run } = useBusy();
   const contract = ws.contracts[0] ?? null;
+  const monthly = isMonthly(contract);
+  /** Monthly bills live in the Monthly billing card; the table keeps everything else (milestones, one-off invoices). */
+  const tableRows = monthly ? ws.installments.filter(i => !i.bill_month) : ws.installments;
   const [sel, setSel] = useState<string | null>(null);
   const [add, setAdd] = useState<'single' | 'recurring' | null>(null);
   const [mf, setMf] = useState({ name: '', basisType: 'fixed', amount: '', pct: '', tax: '0', due: '', months: '3' });
@@ -1153,13 +1160,20 @@ function BillingTab({ ws, projectId, clientId, mode, reload }: { ws: ProjectWork
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Stat label="Contract value" value={contract?.contract_value != null ? inr(contract.contract_value) : '—'} sub="GST included" />
+        {monthly
+          ? <Stat label="Monthly" value={contract?.billing_mode === 'monthly_prepaid' && contract.monthly_fee != null ? inr(contract.monthly_fee) : 'Work done'} sub={contract?.billing_mode === 'monthly_prepaid' ? 'Fixed fee + GST' : 'Billed after each month'} />
+          : <Stat label="Contract value" value={contract?.contract_value != null ? inr(contract.contract_value) : '—'} sub="GST included" />}
         <Stat label="Billed" value={inr(billed)} sub={plannedPct ? `${plannedPct}% of contract in % milestones` : undefined} />
         <Stat label="Collected" value={inr(collected)} sub="Verified payments" />
         <Stat label="Overdue" value={inr(overdue)} tone={overdue ? 'err' : undefined} sub={overdue ? 'Past due date' : 'None'} />
       </div>
 
       {mode === 'admin' && clientId && <ClientAccessCard projectId={projectId} refreshKey={ws} />}
+
+      {mode === 'admin' && monthly && contract && (
+        <MonthlyBillingCard contract={contract} installments={ws.installments} deliverables={ws.deliverables}
+          projectId={projectId} projectName={projectName} clientId={clientId} reload={reload} onOpen={setSel} />
+      )}
 
       {submitted.length > 0 && (
         <Card>
@@ -1187,14 +1201,15 @@ function BillingTab({ ws, projectId, clientId, mode, reload }: { ws: ProjectWork
         </Card>
       )}
 
-      <FilterBar>
-        <div className="flex-1" />
-        {mode === 'admin' && <Button onClick={() => { setMf({ name: 'Monthly retainer', basisType: 'recurring', amount: '', pct: '', tax: '0', due: '', months: '3' }); setAdd('recurring'); }}>Recurring billing</Button>}
-        {mode === 'admin' && <Button variant="primary" icon={Plus} onClick={() => { setMf({ name: '', basisType: contract?.contract_value != null ? 'percentage' : 'fixed', amount: '', pct: '', tax: '0', due: '', months: '3' }); setAdd('single'); }}>Add milestone</Button>}
-      </FilterBar>
+      {!monthly && (
+        <FilterBar>
+          <div className="flex-1" />
+          {mode === 'admin' && <Button variant="primary" icon={Plus} onClick={() => { setMf({ name: '', basisType: contract?.contract_value != null ? 'percentage' : 'fixed', amount: '', pct: '', tax: '0', due: '', months: '3' }); setAdd('single'); }}>Add milestone</Button>}
+        </FilterBar>
+      )}
 
-      <DataTable
-        rows={ws.installments}
+      {(!monthly || tableRows.length > 0) && <DataTable
+        rows={tableRows}
         pageSize={12}
         onRow={r => setSel(r.id)}
         empty={<Empty icon={CreditCard} title="No payment milestones" desc="Add the payment schedule agreed in the contract." />}
@@ -1210,7 +1225,7 @@ function BillingTab({ ws, projectId, clientId, mode, reload }: { ws: ProjectWork
             ? <Button size="sm" icon={Send} onClick={(e: React.MouseEvent) => { e.stopPropagation(); setReqId(r.id); }}>Request</Button>
             : null }] : []),
         ]}
-      />
+      />}
 
       {mode === 'admin' && <ExtraChargesCard projectId={projectId} onChanged={reload} />}
 
@@ -1223,7 +1238,7 @@ function BillingTab({ ws, projectId, clientId, mode, reload }: { ws: ProjectWork
         open={!!inst}
         onClose={() => setSel(null)}
         title={inst?.name ?? ''}
-        sub={inst ? `Milestone ${inst.installment_number}` : undefined}
+        sub={inst ? (inst.bill_month ? 'Monthly bill' : `Milestone ${inst.installment_number}`) : undefined}
         footer={inst && mode === 'admin' ? (
           <>
             {inst.term_no != null && !['Paid', 'Cancelled', 'Waived'].includes(inst.status) && <Button icon={Send} onClick={() => setReqId(inst.id)}>{inst.requested_at ? 'Change due date' : 'Request payment'}</Button>}

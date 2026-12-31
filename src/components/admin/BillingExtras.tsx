@@ -20,7 +20,7 @@ export const STAGE_LABEL: Record<ClientStage, { label: string; tone: Tone; hint:
 
 export interface PortalState {
   stage: ClientStage;
-  overdue: { name: string; amount: number; due_date: string; lock_on: string } | null;
+  overdue: { name: string; amount: number; due_date: string; lock_on: string | null; monthly?: boolean } | null;
   auto_lock: boolean;
   grace_days: number;
   hold_reason: string | null;
@@ -75,7 +75,7 @@ export function ClientAccessCard({ projectId, refreshKey, onChanged }: { project
       {state.overdue && (
         <p className="text-[13px] text-ink-2 mb-3">
           {state.overdue.name} · {inr(state.overdue.amount)} was due {fmtDate(state.overdue.due_date)}.
-          {state.auto_lock ? ` The project pauses on ${fmtDate(state.overdue.lock_on)} if it isn’t paid.` : ' Auto-pause is off for this client.'}
+          {state.overdue.monthly ? ' Monthly bills never pause on their own: decide in Monthly billing below.' : state.auto_lock && state.overdue.lock_on ? ` The project pauses on ${fmtDate(state.overdue.lock_on)} if it isn’t paid.` : ' Auto-pause is off for this client.'}
         </p>
       )}
       {canControl && (

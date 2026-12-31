@@ -85,6 +85,32 @@ export type InstallmentStatus =
   | 'Cancelled'
   | 'Waived';
 
+export type BillingMode = 'milestones' | 'monthly_prepaid' | 'monthly_postpaid';
+
+export const BILLING_MODE_LABEL: Record<BillingMode, string> = {
+  milestones: 'Milestones',
+  monthly_prepaid: 'Monthly · prepaid',
+  monthly_postpaid: 'Monthly · postpaid',
+};
+
+export const isMonthly = (c: { billing_mode?: BillingMode | null } | null | undefined) =>
+  c?.billing_mode === 'monthly_prepaid' || c?.billing_mode === 'monthly_postpaid';
+
+/** "January 2027" from a YYYY-MM-DD date. */
+export const monthLabel = (iso: string) =>
+  new Date(`${iso.slice(0, 7)}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** One line for what the contract costs: the value, the monthly fee, or how monthly bills are worked out. */
+export function contractPriceLabel(c: Pick<ContractRow, 'contract_value'> & { billing_mode?: BillingMode | null; monthly_fee?: number | null; monthly_estimate_min?: number | null; monthly_estimate_max?: number | null }): string {
+  if (c.billing_mode === 'monthly_prepaid') return c.monthly_fee != null ? `${inr(c.monthly_fee)} a month + GST, paid in advance` : 'Monthly, paid in advance';
+  if (c.billing_mode === 'monthly_postpaid') {
+    const lo = c.monthly_estimate_min, hi = c.monthly_estimate_max;
+    const range = lo != null && hi != null ? (lo === hi ? inr(lo) : `${inr(lo)}–${inr(hi)}`) : lo != null ? `from ${inr(lo)}` : hi != null ? `up to ${inr(hi)}` : null;
+    return `Billed after each month for the work done${range ? ` · usually ${range} + GST` : ''}`;
+  }
+  return c.contract_value != null ? `${inr(c.contract_value)} · GST incl.` : '—';
+}
+
 export interface ContractRow {
   id: string;
   project_id: string;
@@ -108,6 +134,17 @@ export interface ContractRow {
   decline_reason: string | null;
   /** Days the client has to pay Term 1 after accepting. */
   first_term_due_days?: number | null;
+  /** How the contract is paid: a milestone plan, or a bill every month (fixed fee in advance, or for the work done). */
+  billing_mode?: BillingMode;
+  /** Prepaid: the fixed monthly fee, before GST. */
+  monthly_fee?: number | null;
+  /** Postpaid: the usual monthly range told to the client, before GST. */
+  monthly_estimate_min?: number | null;
+  monthly_estimate_max?: number | null;
+  /** Monthly bills are due this many days after they are issued. */
+  bill_due_days?: number | null;
+  /** First month that is billed (always the 1st). */
+  billing_start_month?: string | null;
   /** Closing: staff asked the client to sign off that everything was delivered. */
   completion_requested_at?: string | null;
   /** The client sent the sign-off back, with what is still missing. */
@@ -315,6 +352,8 @@ export interface InstallmentRow {
   requested_at?: string | null;
   /** Extra drafts billed into this term. */
   extra_amount?: number | null;
+  /** Monthly contracts: the month this bill is for (the 1st). */
+  bill_month?: string | null;
   created_at: string;
 }
 
