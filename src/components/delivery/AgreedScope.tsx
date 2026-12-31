@@ -140,7 +140,7 @@ export function AgreedScopePanel({ d, deps, preds }: {
 
 interface Row {
   key: string; on: boolean; fromScope: boolean; title: string; assignedTo: string; brief: string;
-  start: string; due: string; priority: string; estimate: string; research: string; more: boolean;
+  start: string; due: string; priority: string; estimate: string; research: string;
 }
 
 /**
@@ -160,7 +160,7 @@ export function AddTasksModal({ d, clientName, employees, onClose, onDone }: {
   const blankRow = (i: number, title = '', fromScope = false): Row => ({
     key: `${fromScope ? 's' : 'n'}${i}-${Date.now()}`, on: true, fromScope, title, assignedTo: '',
     brief: fromScope ? `${title}\n\n${context}` : '', start: start0, due: due0, priority: 'medium',
-    estimate: '', research: '30', more: false,
+    estimate: '', research: '30',
   });
   const activities = splitActivities(d.description);
   const [rows, setRows] = useState<Row[]>(() => (activities.length ? activities.map((a, i) => blankRow(i, a, true)) : [blankRow(0)]));
@@ -184,7 +184,6 @@ export function AddTasksModal({ d, clientName, employees, onClose, onDone }: {
       else if (!r.start || !r.due || r.due < r.start) errs[r.key] = 'The due date can’t be before the start date.';
       else if (est != null && !(est >= 0.25 && est <= 999)) errs[r.key] = 'Estimated effort must be 0.25 to 999 hours.';
       else if (!(res >= 5 && res <= 480)) errs[r.key] = 'Research time must be 5 to 480 minutes.';
-      if (errs[r.key] && (r.estimate || r.research !== '30' || r.priority !== 'medium')) set(r.key, { more: true });
     }
     setErrors(errs);
     if (Object.keys(errs).length || !chosen.length) return;
@@ -212,65 +211,90 @@ export function AddTasksModal({ d, clientName, employees, onClose, onDone }: {
 
   return (
     <Modal title="Add tasks" onClose={onClose} closeDisabled={busy} wide>
+      <div className="rounded-2xl border border-ink-100 bg-ink-50/70 px-4 py-3 mb-4">
+        <p className="text-xs font-semibold text-ink-700">Part of</p>
+        <p className="text-[13px] text-ink-900 mt-0.5">{clientName ? `${clientName} · ` : ''}{d.deliverable_number} · {d.name}</p>
+      </div>
       <p className="text-[13px] text-ink-600 mb-4">
         {activities.length
-          ? <>The agreed key activities of <b>{d.name}</b> are listed. Keep or untick each one, pick who does it, and add your own tasks below.</>
-          : <>Add one or more tasks to <b>{d.name}</b>.</>}
+          ? <>The agreed key activities are listed as tasks. Keep or untick each one, fill in who does it, and add your own tasks below.</>
+          : <>Fill in the task. Use “Add another task” to give out several at once.</>}
       </p>
-      {noPeople && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-900">No active employees to assign. Add employees in HR first.</p>}
-      <ul className="space-y-3">
-        {rows.map((r) => (
-          <li key={r.key} className={`rounded-2xl border p-3.5 ${r.on ? 'border-ink-200' : 'border-ink-100 opacity-60'}`}>
-            <div className="flex flex-wrap items-center gap-2.5">
+      {noPeople && (
+        <div className="mb-4 rounded-2xl border border-amber-200 bg-amber-50/90 p-4 text-xs">
+          <p className="font-bold text-amber-950 text-sm">No employees available for assignment</p>
+          <p className="text-amber-900 leading-relaxed mt-1">There are currently no active employees you can assign to. Add active employees under <span className="font-semibold">Employees / HR</span>, or check the reporting lines and assignment rules in <span className="font-semibold">Settings</span>.</p>
+        </div>
+      )}
+      <ul className="space-y-4">
+        {rows.map((r, i) => (
+          <li key={r.key} className={`rounded-2xl border p-4 ${r.on ? 'border-ink-200' : 'border-ink-100 opacity-60'}`}>
+            <div className="flex items-center gap-2.5 mb-3">
               <input type="checkbox" className="h-4 w-4" checked={r.on} aria-label={`Create “${r.title || 'this task'}”`} onChange={(e) => set(r.key, { on: e.target.checked })} />
-              {r.fromScope && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">From scope</span>}
-              <input className="input flex-1 min-w-[200px]" value={r.title} maxLength={200} placeholder="Task name" aria-label="Task name" onChange={(e) => set(r.key, { title: e.target.value })} />
-              <select className="input w-[200px]" value={r.assignedTo} aria-label="Who does it" disabled={noPeople} onChange={(e) => set(r.key, { assignedTo: e.target.value })}>
-                <option value="">Who does it…</option>
-                {employees.map((p) => <option key={p.id} value={p.id}>{p.name}{p.designation ? ` · ${p.designation}` : ''}</option>)}
-              </select>
-              <label className="inline-flex items-center gap-1.5 text-[12.5px] text-ink-600">Due
-                <input type="date" className="input w-[155px]" value={r.due} min={r.start} aria-label="Due date" onChange={(e) => set(r.key, { due: e.target.value })} />
-              </label>
-              <button type="button" className="btn-ghost btn-sm" aria-label="Remove this line" onClick={() => setRows((rs) => (rs.length > 1 ? rs.filter((x) => x.key !== r.key) : rs))}><Trash2 className="w-4 h-4" /></button>
+              <span className="text-[13px] font-semibold text-ink-700">Task {i + 1}</span>
+              {r.fromScope && <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-semibold text-brand-700">From the agreed scope</span>}
+              {!r.on && <span className="text-[12px] text-ink-500">Won’t be created</span>}
+              {rows.length > 1 && (
+                <button type="button" className="btn-ghost btn-sm ml-auto" aria-label="Remove this task" onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}><Trash2 className="w-4 h-4" /></button>
+              )}
             </div>
             {r.on && (
-              <>
-                <label className="block mt-2.5">
-                  <span className="label">Brief</span>
-                  <textarea className="input min-h-[76px]" value={r.brief} placeholder="What has to be produced, and anything they need to know to start…" onChange={(e) => set(r.key, { brief: e.target.value })} />
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <label className="md:col-span-2">
+                  <span className="label">Task</span>
+                  <input className="input" value={r.title} maxLength={200} placeholder="e.g. Design homepage hero banner" disabled={noPeople} onChange={(e) => set(r.key, { title: e.target.value })} />
                 </label>
-                <button type="button" className="mt-2 text-[12.5px] font-semibold text-ink-600 hover:text-ink-900" aria-expanded={r.more} onClick={() => set(r.key, { more: !r.more })}>
-                  {r.more ? 'Fewer details' : `More: start date, priority, effort, research${r.priority !== 'medium' || r.estimate ? ' (changed)' : ''}`}
-                </button>
-                {r.more && (
-                  <div className="mt-2 grid grid-cols-2 md:grid-cols-4 gap-2.5">
-                    <label><span className="label">Start date</span>
-                      <input type="date" className="input" value={r.start} onChange={(e) => set(r.key, { start: e.target.value, due: r.due < e.target.value ? e.target.value : r.due })} /></label>
-                    <label><span className="label">Priority</span>
-                      <select className="input" value={r.priority} onChange={(e) => set(r.key, { priority: e.target.value })}>
-                        <option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option>
-                      </select></label>
-                    <label><span className="label">Effort (hours)</span>
-                      <input type="number" min={0.25} max={999} step={0.25} className="input" value={r.estimate} placeholder="Optional" onChange={(e) => set(r.key, { estimate: e.target.value })} /></label>
-                    <label><span className="label">Research (minutes)</span>
-                      <input type="number" min={5} max={480} step={5} className="input" value={r.research} onChange={(e) => set(r.key, { research: e.target.value })} /></label>
-                  </div>
-                )}
-              </>
+                <label className="md:col-span-2">
+                  <span className="label">Brief</span>
+                  <textarea className="input min-h-20" value={r.brief} placeholder="What has to be produced, and anything they need to know to start…" disabled={noPeople} onChange={(e) => set(r.key, { brief: e.target.value })} />
+                  <span className="block text-xs text-ink-400 mt-1.5">Required. Nobody should get a one-word task.</span>
+                </label>
+                <label>
+                  <span className="label">Assign To</span>
+                  <select className="input" value={r.assignedTo} disabled={noPeople} onChange={(e) => set(r.key, { assignedTo: e.target.value })}>
+                    <option value="" disabled>Select employee</option>
+                    {employees.map((p) => <option key={p.id} value={p.id}>{p.name}{p.designation ? ` · ${p.designation}` : ''}</option>)}
+                  </select>
+                </label>
+                <label>
+                  <span className="label">Priority</span>
+                  <select className="input" value={r.priority} disabled={noPeople} onChange={(e) => set(r.key, { priority: e.target.value })}>
+                    <option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="urgent">urgent</option>
+                  </select>
+                </label>
+                <label>
+                  <span className="label">Start Date</span>
+                  <input type="date" className="input" value={r.start} disabled={noPeople} onChange={(e) => set(r.key, { start: e.target.value, due: r.due < e.target.value ? e.target.value : r.due })} />
+                </label>
+                <label>
+                  <span className="label">Due Date</span>
+                  <input type="date" className="input" value={r.due} min={r.start} disabled={noPeople} onChange={(e) => set(r.key, { due: e.target.value })} />
+                  {r.fromScope && d.first_draft_due && <span className="block text-xs text-ink-400 mt-1.5">The first draft is due to the client on {fmtDate(d.first_draft_due)}.</span>}
+                </label>
+                <label>
+                  <span className="label">Estimated effort <span className="font-normal text-ink-400">optional · hours</span></span>
+                  <input type="number" min={0.25} max={999} step={0.25} className="input" value={r.estimate} placeholder="e.g. 4" disabled={noPeople} onChange={(e) => set(r.key, { estimate: e.target.value })} />
+                  <span className="block text-xs text-ink-400 mt-1.5">Compared with the time the assignee tracks.</span>
+                </label>
+                <label>
+                  <span className="label">Research time <span className="font-normal text-ink-400">minutes · before the work starts</span></span>
+                  <input type="number" min={5} max={480} step={5} className="input" value={r.research} disabled={noPeople} onChange={(e) => set(r.key, { research: e.target.value })} />
+                  <span className="block text-xs text-ink-400 mt-1.5">On top of the effort. They share links, findings and a plan before working.</span>
+                </label>
+              </div>
             )}
-            {errors[r.key] && <p className="mt-1.5 text-[12.5px] text-rose-700">{errors[r.key]}</p>}
+            {errors[r.key] && <p className="mt-2 text-[12.5px] text-rose-700">{errors[r.key]}</p>}
           </li>
         ))}
       </ul>
-      <button type="button" className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-700 hover:underline"
-        onClick={() => setRows((rs) => [...rs, blankRow(rs.length)])}>
+      <button type="button" className="mt-3 inline-flex items-center gap-1.5 text-[13px] font-semibold text-brand-700 hover:underline disabled:opacity-50"
+        disabled={noPeople} onClick={() => setRows((rs) => [...rs, blankRow(rs.length)])}>
         <Plus className="w-4 h-4" />Add another task
       </button>
       <div className="mt-5 flex items-center justify-end gap-2">
         <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>Cancel</button>
-        <button type="button" className="btn-primary" onClick={() => void create()} disabled={busy || !chosen.length || noPeople}>
-          {busy ? 'Creating…' : `Create ${chosen.length} task${chosen.length === 1 ? '' : 's'}`}
+        <button type="button" className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed" onClick={() => void create()} disabled={busy || !chosen.length || noPeople}>
+          {busy ? 'Assigning…' : chosen.length === 1 ? 'Assign' : `Assign ${chosen.length} tasks`}
         </button>
       </div>
     </Modal>
