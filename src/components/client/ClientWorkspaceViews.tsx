@@ -474,7 +474,7 @@ export function ClientContracts({ user, project, ws, reload, go }: ViewProps) {
         p_signer_name: signer.trim(),
         p_user_agent: navigator.userAgent.slice(0, 400),
       });
-      toast('Contract signed. Next: pay the first payment to start the work.');
+      toast(plan.length > 0 ? 'Contract signed. Next: pay the first payment to start the work.' : 'Contract signed. Your project is open.');
       setDlg(null);
       await reload();
       if (plan.length > 0) go('payments');

@@ -12,7 +12,7 @@ export type ClientStage = 'none' | 'no_contract' | 'contract' | 'pay_first' | 'o
 
 export interface ClientPortalState {
   stage: ClientStage;
-  contract: { id: string; title: string; status: string; value: number | null; first_term_due_days: number | null; reaccept: boolean } | null;
+  contract: { id: string; title: string; status: string; value: number | null; first_term_due_days: number | null; reaccept: boolean; billing_mode?: string } | null;
   term1: { id: string; name: string; amount: number; paid: number; status: string; due_date: string | null; requested_at: string | null; submitted: boolean } | null;
   overdue: { id: string; name: string; amount: number; due_date: string; lock_on: string } | null;
   auto_lock: boolean;
@@ -74,11 +74,13 @@ const STEPS = [
   { key: 'open', label: 'Work begins', icon: Sparkles },
 ] as const;
 
-function Steps({ stage }: { stage: ClientStage }) {
-  const at = stage === 'pay_first' ? 1 : stage === 'open' || stage === 'locked' ? 2 : 0;
+function Steps({ stage, monthly }: { stage: ClientStage; monthly: boolean }) {
+  // Monthly contracts have no first payment: work begins when the client signs.
+  const steps = monthly ? STEPS.filter(s => s.key !== 'pay') : STEPS;
+  const at = stage === 'pay_first' ? 1 : stage === 'open' || stage === 'locked' ? steps.length - 1 : 0;
   return (
-    <ol className="grid grid-cols-3 gap-2 mt-6" aria-label="Getting started">
-      {STEPS.map((s, i) => {
+    <ol className={cx('grid gap-2 mt-6', monthly ? 'grid-cols-2' : 'grid-cols-3')} aria-label="Getting started">
+      {steps.map((s, i) => {
         const done = i < at;
         const now = i === at;
         const I = done ? CheckCircle2 : s.icon;
@@ -114,7 +116,7 @@ export function ClientGate({ state, projectName, userName, go }: { state: Client
     case 'contract':
       icon = FileSignature;
       title = state.contract?.reaccept ? 'There’s a new version of your contract' : 'Your contract is ready to sign';
-      body = <>Read <b>{state.contract?.title ?? 'the contract'}</b>{state.contract?.value ? <> ({inr(state.contract.value)}, GST included)</> : null}, then sign it by typing your name. It takes about two minutes.</>;
+      body = <>Read <b>{state.contract?.title ?? 'the contract'}</b>{state.contract?.value && (!state.contract.billing_mode || state.contract.billing_mode === 'milestones') ? <> ({inr(state.contract.value)}, GST included)</> : state.contract?.billing_mode && state.contract.billing_mode !== 'milestones' ? <> (billed monthly)</> : null}, then sign it by typing your name. It takes about two minutes.</>;
       action = <Button variant="primary" icon={FileSignature} onClick={() => go('contracts')}>Review & sign</Button>;
       break;
     case 'pay_first': {
@@ -164,7 +166,7 @@ export function ClientGate({ state, projectName, userName, go }: { state: Client
             {action}
             {state.stage !== 'no_contract' && state.stage !== 'none' && <Button icon={LifeBuoy} onClick={() => go('support')}>Help</Button>}
           </div>
-          {state.stage !== 'locked' && <Steps stage={state.stage} />}
+          {state.stage !== 'locked' && <Steps stage={state.stage} monthly={!!state.contract?.billing_mode && state.contract.billing_mode !== 'milestones'} />}
         </div>
       </Card>
     </div>

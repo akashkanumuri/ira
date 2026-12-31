@@ -379,7 +379,7 @@ export function ContractWizard({ open, onClose, projectId, projectName, clientId
             </Field>
           )}
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Start date"><Input type="date" value={start} onChange={e => setStart(e.target.value)} /></Field>
+            <Field label="Start date"><Input type="date" value={start} onChange={e => { setStart(e.target.value); if (e.target.value) setStartMonth(e.target.value.slice(0, 7)); }} /></Field>
             <Field label={monthly ? 'End date (optional)' : 'End date'} hint={monthly ? 'Leave empty if it runs until stopped.' : undefined}><Input type="date" value={end} onChange={e => setEnd(e.target.value)} /></Field>
           </div>
           {monthly ? (
