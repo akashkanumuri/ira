@@ -188,7 +188,7 @@ export function ActivityLogPage() {
           items={[
             { id: 'all', label: 'Everything' },
             { id: 'contracts', label: 'Contracts' },
-            { id: 'delivery', label: 'Delivery' },
+            { id: 'delivery', label: 'Deliverables' },
             { id: 'billing', label: 'Billing' },
             { id: 'access', label: 'People & access' },
           ]}

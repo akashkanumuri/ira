@@ -664,7 +664,7 @@ function Portal({ user, onLogout }: { user: AuthUser; onLogout: () => Promise<vo
           { id: 'admin-clients', label: 'Clients', icon: Building2 },
           { id: 'admin-services', label: 'Services', icon: ShoppingBag },
           { id: 'admin-marketing', label: 'Marketing', icon: Megaphone },
-          { id: 'admin-delivery', label: 'Delivery', icon: Package },
+          { id: 'admin-delivery', label: 'Deliverables', icon: Package },
           { id: 'admin-finance', label: 'Finance & accounts', icon: BadgeIndianRupee },
           { id: 'admin-support', label: 'Client support', icon: LifeBuoy },
           { id: 'admin-tasks', label: 'Work & tasks', icon: BriefcaseBusiness, badge: tasks.filter(t => !t.archivedAt && t.status === 'awaiting_review').length },
@@ -696,7 +696,7 @@ function Portal({ user, onLogout }: { user: AuthUser; onLogout: () => Promise<vo
         label: 'My work', items: [
           { id: 'emp-tasks', label: 'Work & tasks', icon: BriefcaseBusiness, badge: employeeOpenTasksCount },
           { id: 'emp-client-work', label: 'Client Projects', icon: FolderKanban },
-          { id: 'emp-delivery', label: 'Delivery', icon: Package },
+          { id: 'emp-delivery', label: 'Deliverables', icon: Package },
           ...(onMarketing ? [{ id: 'emp-marketing', label: 'Marketing', icon: Megaphone }] : []),
         ]
       },
@@ -865,7 +865,7 @@ function AdminContent(props: any) {
   if (activeTab === 'admin-leads') return <LeadsPage user={user} employees={props.employees} onSelectTab={onSelectTab} />;
   if (activeTab === 'admin-clients') return <AdminClientCenter employees={props.employees} />;
   if (activeTab === 'admin-delivery') return (
-    <PageShell title="Delivery" subtitle="Every promise made to a client, longest stuck first.">
+    <PageShell title="Deliverables" subtitle="Every promise made to a client, longest stuck first.">
       <DeliveryBoard employees={(props.employees as Employee[]).filter((e) => e.status === 'active')} myEmployeeId={user.employeeDbId ?? null} />
     </PageShell>
   );
@@ -891,7 +891,7 @@ function EmployeeContent(props: any) {
   if (activeTab === 'emp-attendance') return <MyAttendancePage {...props} />;
   if (activeTab === 'emp-client-work') return <ManagerClientWork user={props.user} employees={props.employees} />;
   if (activeTab === 'emp-delivery') return (
-    <PageShell title="Delivery" subtitle="Every promise made to a client, longest stuck first.">
+    <PageShell title="Deliverables" subtitle="Every promise made to a client, longest stuck first.">
       <DeliveryBoard employees={(props.employees as Employee[]).filter((e) => e.status === 'active')} myEmployeeId={props.user.employeeDbId ?? null} />
     </PageShell>
   );
