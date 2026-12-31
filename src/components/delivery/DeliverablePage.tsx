@@ -6,12 +6,10 @@ import { notify } from '../../lib/toast';
 import { log } from '../../lib/log';
 import { fmtDate, todayIST } from '../../lib/sigma';
 import { reviewApi, type ClientRound } from '../../lib/tasks';
-import { createAssignedTask } from '../../lib/taskCreate';
 import { notifyTaskAssigned } from '../../lib/notifications';
-import { TaskAssignForm, type AssignTarget } from '../tasks/TaskAssignForm';
+import type { AssignTarget } from '../tasks/TaskAssignForm';
 import { StaffClientReview } from '../common/StaffClientReview';
-import { AgreedScopePanel, ScopeTasksModal } from './AgreedScope';
-import { Modal } from '../../ui/Modal';
+import { AgreedScopePanel, AddTasksModal } from './AgreedScope';
 import { TaskDetail } from '../tasks/TaskDetail';
 import { mapTask } from '../../lib/v2';
 import type { Employee, Task } from '../../types/attendance';
@@ -98,7 +96,6 @@ export function DeliverablePage({
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState('');
   const [addOpen, setAddOpen] = useState(false);
-  const [scopeTasksOpen, setScopeTasksOpen] = useState(false);
   const [showAllRecord, setShowAllRecord] = useState(false);
   /** People brought onto this deliverable with Add person who have no task here yet. */
   const [extraPeople, setExtraPeople] = useState<string[]>([]);
@@ -303,19 +300,6 @@ export function DeliverablePage({
     finally { setBusy(''); }
   };
 
-  const submitNew = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (busy) return;
-    setBusy('new');
-    try {
-      await createAssignedTask(new FormData(e.currentTarget), { requestId: crypto.randomUUID(), deliverableId });
-      notify('Task assigned.', 'success');
-      setAddOpen(false);
-      await reload();
-    } catch (err) { notify(err instanceof Error ? err.message : 'Could not assign this task.', 'error'); }
-    finally { setBusy(''); }
-  };
-
   const selectedIds = Object.keys(selected).filter((k) => selected[k]);
   const tabs: Array<{ id: TabId; label: string; count?: number }> = [
     { id: 'work', label: 'Work', count: live.length },
@@ -432,7 +416,7 @@ export function DeliverablePage({
 
             {/* Work: people + tasks */}
             {tab === 'work' && d && (
-              <AgreedScopePanel d={d} deps={deps} preds={preds} onCreateTasks={() => setScopeTasksOpen(true)} />
+              <AgreedScopePanel d={d} deps={deps} preds={preds} />
             )}
             {tab === 'work' && (
               <div className="flex flex-wrap gap-5 items-start">
@@ -513,14 +497,14 @@ export function DeliverablePage({
                         <span className="text-[12.5px] font-semibold text-ink-500">{doneCount} of {live.length} done</span>
                       </div>
                     )}
-                    <button type="button" className="btn-primary btn-sm" onClick={() => setAddOpen(true)}><Plus className="w-4 h-4" />Add a task</button>
+                    <button type="button" className="btn-primary btn-sm" onClick={() => setAddOpen(true)}><Plus className="w-4 h-4" />Add tasks</button>
                   </div>
 
                   {live.length === 0 ? (
                     <div className="px-5 py-12 text-center">
                       <p className="text-[15px] font-bold text-ink-900">No tasks yet</p>
                       <p className="text-[13px] text-ink-500 mt-1 max-w-sm mx-auto">Break this deliverable into the pieces people will actually make, and give each one an owner and a brief.</p>
-                      <button type="button" className="btn-primary mt-4" onClick={() => setAddOpen(true)}><Plus className="w-4 h-4" />Add the first task</button>
+                      <button type="button" className="btn-primary mt-4" onClick={() => setAddOpen(true)}><Plus className="w-4 h-4" />Add tasks</button>
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
@@ -664,22 +648,9 @@ export function DeliverablePage({
         />
       )}
 
-      {scopeTasksOpen && d && (
-        <ScopeTasksModal d={d} clientName={names.client} employees={employees}
-          onClose={() => setScopeTasksOpen(false)} onDone={async () => { setScopeTasksOpen(false); await reload(); }} />
-      )}
-
       {addOpen && d && (
-        <Modal title="Assign work" onClose={() => setAddOpen(false)} closeDisabled={busy === 'new'} wide>
-          <TaskAssignForm
-            targets={employees}
-            onSubmit={submitNew}
-            onClose={() => setAddOpen(false)}
-            busy={busy === 'new'}
-            isAdmin
-            fixedDeliverable={{ id: d.id, label: `${names.client ? `${names.client} · ` : ''}${d.deliverable_number} · ${d.name}` }}
-          />
-        </Modal>
+        <AddTasksModal d={d} clientName={names.client} employees={employees}
+          onClose={() => setAddOpen(false)} onDone={async () => { setAddOpen(false); await reload(); }} />
       )}
     </div>,
     document.body,
