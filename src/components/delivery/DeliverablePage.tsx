@@ -10,6 +10,7 @@ import { createAssignedTask } from '../../lib/taskCreate';
 import { notifyTaskAssigned } from '../../lib/notifications';
 import { TaskAssignForm, type AssignTarget } from '../tasks/TaskAssignForm';
 import { StaffClientReview } from '../common/StaffClientReview';
+import { AgreedScopePanel, ScopeTasksModal } from './AgreedScope';
 import { Modal } from '../../ui/Modal';
 import { TaskDetail } from '../tasks/TaskDetail';
 import { mapTask } from '../../lib/v2';
@@ -27,6 +28,10 @@ interface Deliv {
   /** Work-tracker schedule from the signed scope. */
   week_from?: number | null; week_to?: number | null; first_draft_due?: string | null; first_draft_at?: string | null;
   depends_on?: string[] | null;
+  /** What the client signed for (shown to admins and managers where tasks are written). */
+  handover?: string[] | null; client_provides?: string[] | null; assigned_team?: string | null;
+  quantity?: number | null; unit?: string | null; version_no?: number | null;
+  start_date?: string | null;
 }
 interface PredRow { id: string; name: string; deliverable_number: string; status: string }
 interface TaskRow {
@@ -93,6 +98,7 @@ export function DeliverablePage({
   const [selected, setSelected] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState('');
   const [addOpen, setAddOpen] = useState(false);
+  const [scopeTasksOpen, setScopeTasksOpen] = useState(false);
   const [showAllRecord, setShowAllRecord] = useState(false);
   /** People brought onto this deliverable with Add person who have no task here yet. */
   const [extraPeople, setExtraPeople] = useState<string[]>([]);
@@ -425,6 +431,9 @@ export function DeliverablePage({
             </div>
 
             {/* Work: people + tasks */}
+            {tab === 'work' && d && (
+              <AgreedScopePanel d={d} deps={deps} preds={preds} onCreateTasks={() => setScopeTasksOpen(true)} />
+            )}
             {tab === 'work' && (
               <div className="flex flex-wrap gap-5 items-start">
                 <aside className="card p-4 w-full lg:w-[280px] shrink-0">
@@ -653,6 +662,11 @@ export function DeliverablePage({
           onClose={() => setOpenTask(null)}
           onChanged={async () => { await reload(); await openTaskDetail(openTask.id); }}
         />
+      )}
+
+      {scopeTasksOpen && d && (
+        <ScopeTasksModal d={d} clientName={names.client} employees={employees}
+          onClose={() => setScopeTasksOpen(false)} onDone={async () => { setScopeTasksOpen(false); await reload(); }} />
       )}
 
       {addOpen && d && (
